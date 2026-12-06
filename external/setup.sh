@@ -9,6 +9,7 @@ ROOT=$PWD
 export HF_HOME=$ROOT/.cache/huggingface          # same cache as ../setup.sh and the SLURM jobs
 export NLTK_DATA=$ROOT/nltk_data
 export PIP_NO_CACHE_DIR=1 XDG_CACHE_HOME=$ROOT/.cache   # no pip cache, other caches in the project: $HOME is small
+export CONDA_PKGS_DIRS=$ROOT/.cache/conda_pkgs           # conda downloads too (default: ~/.conda/pkgs)
 eval "$(conda shell.bash hook)"
 
 # 1. The authors' repositories, at the commits the wrappers were written for
