@@ -1,12 +1,14 @@
 #!/bin/bash
 # Setup of the external attacks (EXTERNAL.md). Run once on a login node, after ../setup.sh, from any folder.
-# Needs: conda, internet, and a Hugging Face token with access to meta-llama/Llama-3.1-8B-Instruct
+# Needs: conda, internet, and a Hugging Face token with access to meta-llama/Llama-3.1-8B-Instruct and
+# google/gemma-2-2b-it
 # (`huggingface-cli login`). If it is interrupted, run it again: finished steps are skipped.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
 export HF_HOME=$ROOT/.cache/huggingface          # same cache as ../setup.sh and the SLURM jobs
 export NLTK_DATA=$ROOT/nltk_data
+export PIP_NO_CACHE_DIR=1 XDG_CACHE_HOME=$ROOT/.cache   # no pip cache, other caches in the project: $HOME is small
 eval "$(conda shell.bash hook)"
 
 # 1. The authors' repositories, at the commits the wrappers were written for
@@ -31,12 +33,12 @@ clone watermark-learnability          chenchenygu/watermark-learnability        
 # 2. One conda environment per repository, with its own requirements. DIPPER, SCTS, De-mark, Smoothing and Pang
 #    run in our `wm` environment. Versions are pinned where the repository leaves them open and newer releases
 #    break its code.
-CUDA_WHEELS=https://download.pytorch.org/whl/cu121   # CUDA 12.1 builds where torch is pinned to 2.5.1, as in ../README.md
+CUDA_WHEELS=https://download.pytorch.org/whl/cu121   # CUDA 12.1 builds where torch is pinned to 2.5.1
 make_env() {     # make_env <name> <python> <pip arguments...>
     local name=$1 python=$2; shift 2
     conda env list | grep -q "^$name " && return
     conda create -y -q -n "$name" "python=$python"
-    conda run -n "$name" --no-capture-output pip install -q --extra-index-url "$CUDA_WHEELS" "$@" \
+    conda run -n "$name" --no-capture-output pip install -q --no-cache-dir --extra-index-url "$CUDA_WHEELS" "$@" \
         || { conda env remove -y -q -n "$name"; exit 1; }     # so that a re-run tries again
 }
 REPOS=$ROOT/external/repos
@@ -50,7 +52,7 @@ make_env b4 3.11        torch==2.5.1 transformers==4.45.2 accelerate==1.0.1 data
                    jsonlines pandas sentencepiece protobuf
 conda env list | grep -q "^ws " || {              # their env.yaml (torch 2.1, conda), transformers of its time
     conda env create -q -f "$REPOS/watermark-stealing/env.yaml"
-    conda run -n ws --no-capture-output pip install -q transformers==4.36.2
+    conda run -n ws --no-capture-output pip install -q --no-cache-dir transformers==4.36.2
 }
 
 # 3. Compiled parts and data files the repositories expect
@@ -72,7 +74,7 @@ conda run -n b4 python -c "import evaluate; evaluate.load('accuracy')"   # Gu's 
 
 # 4. Models, in the shared cache (the jobs run offline)
 conda activate wm
-for model in meta-llama/Llama-3.1-8B-Instruct kalpeshk2011/dipper-paraphraser-xxl facebook/opt-125m \
+for model in meta-llama/Llama-3.1-8B-Instruct google/gemma-2-2b-it kalpeshk2011/dipper-paraphraser-xxl facebook/opt-125m \
              bert-base-uncased distilroberta-base sentence-transformers/all-MiniLM-L6-v2 \
              perceptiveshawty/compositional-bert-large-uncased; do
     huggingface-cli download "$model" --exclude "*.msgpack" "*.h5" "*.ot" "*.onnx" "original/*" > /dev/null
