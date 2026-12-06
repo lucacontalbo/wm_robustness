@@ -19,11 +19,12 @@
 set -euo pipefail
 set -x
 
-python="$HOME/miniconda3/envs/wm/bin/python"
+python="$(conda env list | awk '$1 == "wm" {print $NF}')/bin/python"   # conda must be active when you submit
 cd "$SLURM_SUBMIT_DIR"
 
 export HF_HOME="$PWD/.cache/huggingface"    # same folder as in setup.sh
 export NLTK_DATA="$PWD/nltk_data"
+export XDG_CACHE_HOME="$PWD/.cache" TRITON_CACHE_DIR="$PWD/.cache/triton"   # not in $HOME
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1
 
 NAMES=(KGW Unigram Unbiased DIP SynthID EXPEdit ITSEdit SEMSTAMP SIR)

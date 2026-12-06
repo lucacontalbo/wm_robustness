@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 mkdir -p logs
 
 NAMES=(KGW Unigram Unbiased DIP SynthID EXPEdit ITSEdit SEMSTAMP SIR)   # same order as in the sbatch scripts
-ALL="0 1 2 3 4 5 6 7 8"
+ALL="0 1 2 3 4 7 8"                     # EXPEdit (5) and ITSEdit (6) are skipped
 N_TEST=500                                   # N_WATERMARKED in common.py
 X=out/external
 
@@ -30,21 +30,12 @@ after() {   # after <job ids...>: the ids joined with ":" (empty ones dropped)
 submit() {  # submit <script> <indices> <gpus> <ids to wait for> <script arguments...>: prints the new job ids
     local script=$1 indices=$2 gpus=$3 wait=$4 i; shift 4
     [ -z "$indices" ] && return 0
-    local dep=() normal=() heavy=() ids=()
+    local dep=() ids=()
     [ -n "$wait" ] && dep=(--dependency=afterok:"$wait")
-    # EXPEdit and ITSEdit detection uses all cores: 32 CPUs where a step runs detection
-    for i in $indices; do
-        if [[ $i = [56] && ! " $* " =~ \ (train|data|train-texts)\  ]]; then heavy+=("$i"); else normal+=("$i"); fi
-    done
-    for group in normal heavy; do
-        local -n list=$group
-        [ ${#list[@]} -eq 0 ] && continue
-        local cpus=(); [ $group = heavy ] && cpus=(--cpus-per-task=32)
-        local cmd=(sbatch --parsable --array="$(IFS=,; echo "${list[*]}")" --gres=gpu:"$gpus" "${cpus[@]}"
-                   "${dep[@]}" "$script" "$@")
-        echo "${cmd[*]}" >&2
-        if [ $SUBMIT = 1 ]; then ids+=("$("${cmd[@]}")"); else ids+=("DRYRUN$RANDOM"); fi
-    done
+    local cmd=(sbatch --parsable --array="$(echo $indices | tr ' ' ,)" --gres=gpu:"$gpus"
+               --cpus-per-task=8 "${dep[@]}" "$script" "$@")     # 8 CPUs for every job
+    echo "${cmd[*]}" >&2
+    if [ $SUBMIT = 1 ]; then ids+=("$("${cmd[@]}")"); else ids+=("DRYRUN$RANDOM"); fi
     after "${ids[@]}"
 }
 
@@ -59,9 +50,9 @@ trained() { # trained <attack> <file in the trained model folder>: test that the
 # 1. Watermarked texts and thresholds (all later steps need them), and training texts for the external attacks
 BASE=$(submit slurm/external.sbatch "$(todo "$ALL" \
     '[ -f out/thresholds/$N.json ] && [ $(lines out/watermarked/$N.jsonl) -ge $N_TEST ]')" 1 "" base)
-TEXTS_BIG=$(submit slurm/external.sbatch "$(todo "0 1" '[ $(lines out/train/$N.jsonl) -ge 200000 ]')" \
-    1 "" train-texts 200000)                                                   # KGW, Unigram: B4 and WS
-TEXTS_SMALL=$(submit slurm/external.sbatch "$(todo "2 3 4 5 6 7 8" '[ $(lines out/train/$N.jsonl) -ge 120 ]')" \
+TEXTS_BIG=$(submit slurm/external.sbatch "$(todo "0 1" '[ $(lines out/train/$N.jsonl) -ge 100000 ]')" \
+    1 "" train-texts 100000)                                                   # KGW, Unigram: B4 and WS
+TEXTS_SMALL=$(submit slurm/external.sbatch "$(todo "2 3 4 7 8" '[ $(lines out/train/$N.jsonl) -ge 120 ]')" \
     1 "" train-texts 120)                                                      # the others: RLCracker
 
 # 2. Our attack (slurm/job.sbatch: its generation and calibration steps find their outputs and skip)
@@ -79,12 +70,12 @@ ext WS "0 1" 1 "$(after "$BASE" "$TEXTS_BIG")" > /dev/null
 # 4. External attacks with training: each stage waits for the previous one
 TRAIN_BIG=$(submit slurm/external.sbatch "$(todo "0 1" "$(trained RLCracker config.json)")" 4 "$TEXTS_BIG" \
     RLCracker train)
-TRAIN_SMALL=$(submit slurm/external.sbatch "$(todo "2 3 4 5 6 7 8" "$(trained RLCracker config.json)")" 4 \
+TRAIN_SMALL=$(submit slurm/external.sbatch "$(todo "2 3 4 7 8" "$(trained RLCracker config.json)")" 4 \
     "$TEXTS_SMALL" RLCracker train)
 TRAIN=$(after "$TRAIN_BIG" "$TRAIN_SMALL")
 ext RLCracker "$ALL" 1 "$(after "$BASE" "$TRAIN")" > /dev/null
 
-ADAPTIVE="0 1 2 3 4 5 6 8"                                                    # not SEMSTAMP
+ADAPTIVE="0 1 2 3 4 8"                                                        # not SEMSTAMP
 DATA=$(submit slurm/external.sbatch "$(todo "$ADAPTIVE" \
     "$(trained Adaptive adapter_config.json) || [ \$(ls $X/Adaptive/work/\$N/results/\${N}_edit*.tsv 2>/dev/null | wc -l) -eq 32 ]")" \
     4 "" Adaptive data)
@@ -92,7 +83,8 @@ TRAIN=$(submit slurm/external.sbatch "$(todo "$ADAPTIVE" "$(trained Adaptive ada
     Adaptive train)
 ext Adaptive "$ADAPTIVE" 1 "$(after "$BASE" "$TRAIN")" > /dev/null
 
-TRAIN=$(submit slurm/external.sbatch "$(todo "0 1" "$(trained B4 config.json)")" 4 "$TEXTS_BIG" B4 train)
+TRAIN=$(submit slurm/external.sbatch "$(todo "0 1" \
+    "[ -f $X/B4/work/\$N/gemma-2-2b-it-distilled/config.json ] || [ -f $X/B4/summary/\$N.csv ]")" 4 "$TEXTS_BIG" B4 train)
 ext B4 "0 1" 2 "$(after "$BASE" "$TRAIN")" > /dev/null
 
 [ $SUBMIT = 1 ] && echo "submitted; check with: squeue --me" || echo "dry run: add --submit to submit these jobs"

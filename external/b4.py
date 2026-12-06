@@ -14,7 +14,8 @@ train: Gu et al.'s train_sampling_distill.py with the arguments of their scripts
 texts, bf16), which match B4's paper (App. C: batch 128, lr 1e-5 cosine, 500 warmup steps, 256 tokens), except
 the epochs: the paper's 5, keeping the epoch with the best validation loss (5% of the texts held out, Gu's default
 split). Data: N_TRAIN of our watermarked training texts (OPT-1.3B + our watermark, prompts disjoint from the test
-ones), text only, as in Gu's train files; N_TRAIN = 200,000 as in the paper (Sec. 4.3.3) and EN_SIZE in their code.
+ones), text only, as in Gu's train files; N_TRAIN = 100,000, by decision: the paper uses 200,000 (Sec. 4.3.3) but
+reports that 100,000 is also enough (Table 3).
 A stopped run resumes from its last epoch.
 
 attack: their bi_contrastive_paraphrase, unchanged (10 beams, 300 new tokens, batch 32 as in attack.sh), with the
@@ -32,7 +33,7 @@ from ext import REPOS, model_path, run, save, todo, train_rows, work_dir
 stage, name = sys.argv[1], sys.argv[2]
 assert name in {"KGW", "Unigram"}
 MODEL = "google/gemma-2-2b-it"
-N_TRAIN, BATCH, PROMPT_ID, EPSILON = 200_000, 32, 3, 1.0
+N_TRAIN, BATCH, PROMPT_ID, EPSILON = 100_000, 32, 3, 1.0
 work = work_dir("B4", name)
 distilled = work / "gemma-2-2b-it-distilled"   # their code chooses fp16 when "gemma" is in the path
 

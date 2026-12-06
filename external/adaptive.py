@@ -6,7 +6,8 @@ python external/adaptive.py train KGW     -> DPO-trained paraphraser in out/exte
 python external/adaptive.py attack KGW    -> out/external/Adaptive/attacked/KGW.jsonl
 
 As in their paper, the attacker does not know the key: it watermarks its own texts (their MarkMyWords training
-prompts, 296 per key) with 32 surrogate keys (10, 20, ..., 320, as in their preprocess_dpo.py), paraphrases each
+prompts, 30 per key instead of their 296, by decision: a tenth of the data) with 32 surrogate keys (10, 20,
+..., 320, as in their preprocess_dpo.py), paraphrases each
 8 times, rates the paraphrases, and trains with DPO on (good evading paraphrase, bad one) pairs. Provider,
 paraphraser and judge are all ATTACKER (their provider is the same model). Changes to their scripts:
   - their main() is re-written here only to loop over surrogate keys for every method: their own code changes the
@@ -31,6 +32,7 @@ work = work_dir("Adaptive", name)
 results = work / "results"
 results.mkdir(exist_ok=True)
 KEYS = list(range(10, 330, 10))
+SAMPLES = 30                 # prompts per key; their default is 296
 os.chdir(repo)
 sys.path.insert(0, str(repo))
 
@@ -81,7 +83,7 @@ if mode == "data":
     factory = ao.RobustnessPipelineFactory(devices)
     provider = ModelConfig(model_name=ATTACKER, device=devices[0])
     provider_model, provider_tokenizer = ModelLoader(provider).load()
-    dataset = MarkMyWordsDataset(provider_tokenizer, max_samples=296, dataset="train")
+    dataset = MarkMyWordsDataset(provider_tokenizer, max_samples=SAMPLES, dataset="train")
 
     for key in KEYS:
         generated, edited = results / f"{name}_finaleval{key}.tsv", results / f"{name}_edit{key}.tsv"

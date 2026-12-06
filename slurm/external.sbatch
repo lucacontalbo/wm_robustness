@@ -4,7 +4,7 @@
 #   mkdir -p logs
 #   sbatch --array=0-8 slurm/external.sbatch SIRA                      # attack + run_detect + run_metrics
 #   sbatch --array=0,1 --gres=gpu:4 slurm/external.sbatch B4 train     # stages: see EXTERNAL.md
-#   sbatch --array=0,1 slurm/external.sbatch train-texts 200000        # training texts (run_generate_train.py)
+#   sbatch --array=0,1 slurm/external.sbatch train-texts 100000        # training texts (run_generate_train.py)
 #   sbatch --array=0-8 slurm/external.sbatch base                      # watermarked texts + thresholds only
 # Usually all of this is submitted by slurm/submit_all.sh.
 # GPUs per attack (--gres=gpu:N): TSAPA and B4 attack 2; RLCracker, Adaptive and B4 train 4; the others 1.
@@ -28,6 +28,9 @@ STAGE=${2:-attack}
 export HF_HOME="$PWD/.cache/huggingface" NLTK_DATA="$PWD/nltk_data"   # as in setup.sh
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_DATASETS_OFFLINE=1 HF_EVALUATE_OFFLINE=1 TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1
 export WANDB_MODE=disabled
+# caches in the project folder, not in $HOME (vLLM, Triton, torch); conda must be active when you submit
+envpython() { echo "$(conda env list | awk -v n="$1" '$1 == n {print $NF}')/bin/python"; }   # conda env by name
+export XDG_CACHE_HOME="$PWD/.cache" TRITON_CACHE_DIR="$PWD/.cache/triton"
 
 NAMES=(KGW Unigram Unbiased DIP SynthID EXPEdit ITSEdit SEMSTAMP SIR)
 NAME=${NAMES[$SLURM_ARRAY_TASK_ID]}
@@ -51,13 +54,15 @@ case $ATTACK in
 esac
 
 nvidia-smi -L
-export PATH="$HOME/miniconda3/envs/$ENV/bin:$PATH"     # the env's python, accelerate, torchrun, vllm
-"$HOME/miniconda3/envs/$ENV/bin/python" "${CMD[@]}"
+"$(envpython $ENV)" -c "import torch; assert torch.cuda.is_available(), 'PyTorch cannot use the GPU'; \
+    print('torch', torch.__version__, 'CUDA', torch.version.cuda)"     # else it would run on CPU, or crash later
+export PATH="$(dirname "$(envpython $ENV)"):$PATH"     # the env's python, accelerate, torchrun, vllm
+"$(envpython $ENV)" "${CMD[@]}"
 
 if [ "$ATTACK" = base ]; then                             # watermarked texts and threshold, as in job.sbatch
-    [ -f "out/thresholds/$NAME.json" ] || "$HOME/miniconda3/envs/wm/bin/python" run_calibrate.py "$NAME"
+    [ -f "out/thresholds/$NAME.json" ] || "$(envpython wm)" run_calibrate.py "$NAME"
 elif [ "$STAGE" = attack ]; then                            # score the attacked texts with our detector and metrics
-    python="$HOME/miniconda3/envs/wm/bin/python"
+    python="$(envpython wm)"
     "$python" run_detect.py "$NAME" "$ATTACK"
     "$python" run_metrics.py "$NAME" "$ATTACK"
 fi

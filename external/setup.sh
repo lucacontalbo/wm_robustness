@@ -81,6 +81,6 @@ for model in meta-llama/Llama-3.1-8B-Instruct google/gemma-2-2b-it kalpeshk2011/
 done
 huggingface-cli download google/t5-v1_1-xxl --include "*.json" "*.model" > /dev/null   # DIPPER's tokenizer only
 
-# 5. C4 prompts for the training texts (disjoint from the test prompts; 200,000 texts are needed by B4)
-[ -f data/c4_train.jsonl ] || python prepare_c4_train.py 220000
+# 5. C4 prompts for the training texts (disjoint from the test prompts; 100,000 texts are needed by B4)
+[ -f data/c4_train.jsonl ] || python prepare_c4_train.py 120000
 echo "external setup done"
