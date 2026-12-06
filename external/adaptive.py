@@ -1,5 +1,6 @@
 """Adaptive attack (Diaa et al., "Optimizing Adaptive Attacks against Watermarks"), with the authors' MarkLLM fork.
-Run with the `adaptive` environment on 4 GPUs.
+Run with the `adaptive` environment: data on 2 GPUs (provider and paraphraser on the first, judge on the
+second), train and attack on 1 (their 4-GPU batch of 32 kept with 4 accumulation steps).
 
 python external/adaptive.py data KGW      -> surrogate texts + paraphrases + ratings (their pipeline)
 python external/adaptive.py train KGW     -> DPO-trained paraphraser in out/external/Adaptive/work/KGW/model
@@ -108,9 +109,9 @@ elif mode == "train":
     sys.path.insert(0, str(repo / "scripts"))
     from preprocess_dpo import create_dpo_dataset
     create_dpo_dataset([str(results / f"{name}_edit{key}.tsv") for key in KEYS], str(work / "dpo_data"), ATTACKER)
-    run([Path(sys.executable).parent / "accelerate", "launch", "scripts/dpo_train.py",
+    run([Path(sys.executable).parent / "accelerate", "launch", "--num_processes", 1, "scripts/dpo_train.py",
          f"--dataset_name={work / 'dpo_data'}", f"--model_name_or_path={ATTACKER}",
-         "--per_device_train_batch_size", 8, "--learning_rate", 5e-4, "--gradient_accumulation_steps", 1,
+         "--per_device_train_batch_size", 8, "--learning_rate", 5e-4, "--gradient_accumulation_steps", 4,
          "--logging_steps", 1, "--eval_steps", 50, f"--output_dir={work / 'model'}", "--warmup_ratio", 0.4,
          "--report_to", "none", "--num_train_epochs", 1, "--seed", 42, "--overwrite_output_dir",
          "--logging_first_step", "--no_remove_unused_columns", "--use_peft", "--lora_r=32", "--lora_alpha=16",

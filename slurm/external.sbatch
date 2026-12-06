@@ -7,7 +7,7 @@
 #   sbatch --array=0,1 slurm/external.sbatch train-texts 100000        # training texts (run_generate_train.py)
 #   sbatch --array=0-8 slurm/external.sbatch base                      # watermarked texts + thresholds only
 # Usually all of this is submitted by slurm/submit_all.sh.
-# GPUs per attack (--gres=gpu:N): TSAPA and B4 attack 2; RLCracker, Adaptive and B4 train 4; the others 1.
+# GPUs per job (--gres=gpu:N): RLCracker train 4, Adaptive data 2, all others 1.
 #SBATCH --account=IscrC_VEC-ATCK
 #SBATCH --partition=boost_usr_prod
 #SBATCH --time=24:00:00

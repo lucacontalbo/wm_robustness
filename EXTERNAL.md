@@ -27,10 +27,10 @@ How to set up and run: at the end.
 | SCTS | Wu & Chandrasekaran 2024 | **re-implemented** (no code released) | KGW, Unigram | wm | 1 |
 | SIRA | Cheng et al. 2025 | authors' scripts, unchanged | all 9 | sira | 1 |
 | BIRA | Bias-Inversion Rewriting | authors' `BIRAAttack` | all 9 | bira | 1 |
-| TSAPA | The Mark Fades | authors' `ga_brief_v2.py`, unchanged | all 9 | tsapa | 2 |
+| TSAPA | The Mark Fades | authors' `ga_brief_v2.py`, unchanged | all 9 | tsapa | 1 |
 | RLCracker | RLCracker | authors' GRPO training + generation | all 9 | rlcracker | 4 |
-| Adaptive | Diaa et al. | authors' MarkLLM fork (data, DPO) | 8 (not SEMSTAMP) | adaptive | 4 |
-| B4 | Huang et al. 2025 | authors' `bi_contrastive_paraphrase`; proxy by Gu et al.'s distillation | KGW, Unigram | b4 | 4 train, 2 attack |
+| Adaptive | Diaa et al. | authors' MarkLLM fork (data, DPO) | 8 (not SEMSTAMP) | adaptive | 2 data, 1 train and attack |
+| B4 | Huang et al. 2025 | authors' `bi_contrastive_paraphrase`; proxy by Gu et al.'s distillation | KGW, Unigram | b4 | 1 |
 | WS | Jovanović et al. 2024 | authors' attacker, scrubbing | KGW, Unigram | ws | 1 |
 | De-mark | Chen et al. 2025 | authors' generation functions | KGW, DIP | wm | 1 |
 | Smoothing | Chang et al. | authors' `DenoiseWatermarkLogitsWarper` | KGW, Unigram, DIP, SIR | wm | 1 |
@@ -68,7 +68,8 @@ Only change: the model id in their config (`Meta-Llama-3.1-8B-Instruct` → the 
 
 **TSAPA** (`external/tsapa.py`). Their `ga_brief_v2.py`, unchanged: article continuation, w1 = w2 = w3 = 2.0, seed
 2025, population 40, 5 generations. Their default generator is an API model; here vLLM with ATTACKER (tensor
-parallel 1), on 2 GPUs. Their script shuffles the texts with its seed: the wrapper reproduces the order to map
+parallel 1), on 1 GPU: their script then puts its BERT scorers on the same GPU, and vLLM's memory share is set to
+0.8 (their `VLLM_GPU_UTIL`, default 0.95) to leave room for them. Their script shuffles the texts with its seed: the wrapper reproduces the order to map
 outputs back.
 
 **RLCracker** (`external/rlcracker.py`, stages `train`, `attack`). One rephraser per watermarker, trained with their
@@ -94,7 +95,8 @@ of the proxy P_w and as the student distilled into P_w, as in their `attack.sh` 
 to the shared attacker, by decision). B4 needs P_w to imitate the watermarked distribution; their released one
 imitates Llama-2 under Unigram with their key, so it does not apply, and P_w is trained with Gu et al.'s
 `train_sampling_distill.py` (sampling-based distillation, the method named in B4's checkpoint) with the arguments of
-their Llama script, which match B4's paper (App. C): FSDP on 4 GPUs, batch 128 (8 × 4 GPUs × 4 accumulation), lr
+their Llama script, which match B4's paper (App. C): batch 128 (theirs 8 × 4 GPUs × 4 accumulation; here 8 × 1 GPU ×
+16, with gradient checkpointing), lr
 1e-5 cosine, 500 warmup steps, blocks of 256 tokens, bf16; and the paper's **5 epochs**, keeping the epoch with the
 best validation loss (5% of the texts held out, Gu's default split). Data: 100,000 (by decision; the paper's 200,000, with 100,000 reported as enough) of our watermarked training
 texts, text only (paper Sec. 4.3.3; also `EN_SIZE` in the code). Attack: their `bi_contrastive_paraphrase`,
@@ -134,8 +136,8 @@ short to score counts as 0); logits keep OPT's full width (50,272) because our g
   z-score 9.19 → −4.00, with clearly degraded fluency. The other wrappers have only been compiled; no external environment has been built and no
   attack has run on GPU.
 - Memory is a risk for RLCracker (full GRPO of an 8B model on 4 × 64 GB). DIPPER-XXL in fp32 takes about 45 GB.
-- TSAPA's script sets `CUDA_VISIBLE_DEVICES=0,1,2,3` itself; with 2 GPUs allocated, check that vLLM and the scorers
-  land on different GPUs.
+- One GPU for B4 training (full fine-tuning of a 2.6B model: about 45 GB) and for TSAPA (vLLM plus two BERT models)
+  should fit in 64 GB, but has not been tried.
 - SIRA's `attack.py` rewrites its output from the start, so after a timeout SIRA restarts from scratch.
 - WS and B4 need the training texts first (KGW, Unigram: 100,000 each; several GPU-hours).
 

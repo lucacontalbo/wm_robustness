@@ -60,7 +60,7 @@ submit slurm/job.sbatch "$(todo "$ALL" '[ -f out/summary/$N.csv ]')" 1 "$BASE" >
 
 # 3. External attacks without training
 for attack in DIPPER-20 DIPPER-40 DIPPER-60 SIRA BIRA; do ext $attack "$ALL" 1 "$BASE" > /dev/null; done
-ext TSAPA "$ALL" 2 "$BASE" > /dev/null
+ext TSAPA "$ALL" 1 "$BASE" > /dev/null
 ext SCTS "0 1" 1 "$BASE" > /dev/null
 ext Pang "0 1" 1 "$BASE" > /dev/null
 ext De-mark "0 3" 1 "$BASE" > /dev/null
@@ -78,13 +78,13 @@ ext RLCracker "$ALL" 1 "$(after "$BASE" "$TRAIN")" > /dev/null
 ADAPTIVE="0 1 2 3 4 8"                                                        # not SEMSTAMP
 DATA=$(submit slurm/external.sbatch "$(todo "$ADAPTIVE" \
     "$(trained Adaptive adapter_config.json) || [ \$(ls $X/Adaptive/work/\$N/results/\${N}_edit*.tsv 2>/dev/null | wc -l) -eq 32 ]")" \
-    4 "" Adaptive data)
-TRAIN=$(submit slurm/external.sbatch "$(todo "$ADAPTIVE" "$(trained Adaptive adapter_config.json)")" 4 "$DATA" \
+    2 "" Adaptive data)
+TRAIN=$(submit slurm/external.sbatch "$(todo "$ADAPTIVE" "$(trained Adaptive adapter_config.json)")" 1 "$DATA" \
     Adaptive train)
 ext Adaptive "$ADAPTIVE" 1 "$(after "$BASE" "$TRAIN")" > /dev/null
 
 TRAIN=$(submit slurm/external.sbatch "$(todo "0 1" \
-    "[ -f $X/B4/work/\$N/gemma-2-2b-it-distilled/config.json ] || [ -f $X/B4/summary/\$N.csv ]")" 4 "$TEXTS_BIG" B4 train)
-ext B4 "0 1" 2 "$(after "$BASE" "$TRAIN")" > /dev/null
+    "[ -f $X/B4/work/\$N/gemma-2-2b-it-distilled/config.json ] || [ -f $X/B4/summary/\$N.csv ]")" 1 "$TEXTS_BIG" B4 train)
+ext B4 "0 1" 1 "$(after "$BASE" "$TRAIN")" > /dev/null
 
 [ $SUBMIT = 1 ] && echo "submitted; check with: squeue --me" || echo "dry run: add --submit to submit these jobs"

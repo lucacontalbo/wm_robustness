@@ -3,22 +3,24 @@ watermarked distribution is trained with Gu et al.'s sampling-based watermark di
 the code B4's checkpoint name refers to). Run with the `b4` environment, on KGW and Unigram (the watermarks B4
 attacks that we also use).
 
-python external/b4.py train KGW     (4 GPUs)  -> out/external/B4/work/KGW/gemma-2-2b-it-distilled
-python external/b4.py attack KGW    (2 GPUs)  -> out/external/B4/attacked/KGW.jsonl
+python external/b4.py train KGW     (1 GPU)   -> out/external/B4/work/KGW/gemma-2-2b-it-distilled
+python external/b4.py attack KGW    (1 GPU)   -> out/external/B4/attacked/KGW.jsonl
 
 Models: gemma-2-2b-it as paraphraser P_f, as the original of P_w and as the student distilled into P_w, as in their
 attack.sh and released checkpoint (an exception to "Llama-3.1-8B-Instruct everywhere", by decision).
 
 train: Gu et al.'s train_sampling_distill.py with the arguments of their scripts/train/train_llama_sampling_distill.sh
-(FSDP on 4 GPUs, batch 8 x 4 GPUs x 4 accumulation, lr 1e-5 cosine, 500 warmup steps, blocks of 256 tokens, grouped
-texts, bf16), which match B4's paper (App. C: batch 128, lr 1e-5 cosine, 500 warmup steps, 256 tokens), except
+(batch 128: theirs is 8 x 4 GPUs x 4 accumulation, here 8 x 1 GPU x 16, with gradient checkpointing; lr 1e-5
+cosine, 500 warmup steps, blocks of 256 tokens, grouped texts, bf16), which match B4's paper (App. C: batch 128,
+lr 1e-5 cosine, 500 warmup steps, 256 tokens), except
 the epochs: the paper's 5, keeping the epoch with the best validation loss (5% of the texts held out, Gu's default
 split). Data: N_TRAIN of our watermarked training texts (OPT-1.3B + our watermark, prompts disjoint from the test
 ones), text only, as in Gu's train files; N_TRAIN = 100,000, by decision: the paper uses 200,000 (Sec. 4.3.3) but
 reports that 100,000 is also enough (Table 3).
 A stopped run resumes from its last epoch.
 
-attack: their bi_contrastive_paraphrase, unchanged (10 beams, 300 new tokens, batch 32 as in attack.sh), with the
+attack: their bi_contrastive_paraphrase, unchanged (10 beams, 300 new tokens; batch 16 instead of
+attack.sh's 32, for one GPU: beam search results do not depend on it), with the
 paper's settings where they differ from attack.sh: instruction 1 of the paper (prompt 3 in their code; attack.sh
 uses 4) and the closed-form solution (Eq. 2; attack.sh uses a fixed coefficient), with epsilon 1.0, the value of
 attack.sh's kl_threshold (the paper sweeps epsilon and gives no single default).
@@ -33,7 +35,7 @@ from ext import REPOS, model_path, run, save, todo, train_rows, work_dir
 stage, name = sys.argv[1], sys.argv[2]
 assert name in {"KGW", "Unigram"}
 MODEL = "google/gemma-2-2b-it"
-N_TRAIN, BATCH, PROMPT_ID, EPSILON = 100_000, 32, 3, 1.0
+N_TRAIN, BATCH, PROMPT_ID, EPSILON = 100_000, 16, 3, 1.0   # batch 16 (theirs 32): one GPU
 work = work_dir("B4", name)
 distilled = work / "gemma-2-2b-it-distilled"   # their code chooses fp16 when "gemma" is in the path
 
@@ -42,16 +44,16 @@ if stage == "train":
     if not data.exists():
         data.write_text("\n".join(json.dumps({"text": r["watermarked"]}) for r in train_rows(name, N_TRAIN)))
     (work / "watermark_config.json").write_text(json.dumps({"type": name, "source": "MarkLLM config/" + name}))
-    run([Path(sys.executable).parent / "torchrun", "--nproc_per_node=4", "--master_port=29511",
+    run([Path(sys.executable).parent / "torchrun", "--nproc_per_node=1", "--master_port=29511",
          "train_sampling_distill.py",
          "--model_name_or_path", model_path(MODEL), "--train_file", data,
          "--watermark_config_file", work / "watermark_config.json",
-         "--per_device_train_batch_size", 8, "--gradient_accumulation_steps", 4, "--do_train",
+         "--per_device_train_batch_size", 8, "--gradient_accumulation_steps", 16, "--do_train",
+         "--gradient_checkpointing", "True",
          "--logging_steps", 1, "--output_dir", distilled, "--learning_rate", "1e-5",
          "--lr_scheduler_type", "cosine", "--warmup_steps", 500, "--block_size", 256, "--num_train_epochs", 5,
          "--do_eval", "--eval_strategy", "epoch", "--save_strategy", "epoch", "--save_total_limit", 1,
-         "--load_best_model_at_end", "True", "--metric_for_best_model", "eval_loss", "--fsdp", "full_shard auto_wrap",
-         "--fsdp_transformer_layer_cls_to_wrap", "Gemma2DecoderLayer", "--group_texts", "True",
+         "--load_best_model_at_end", "True", "--metric_for_best_model", "eval_loss", "--group_texts", "True",
          "--tf32", "True", "--bf16", "True", "--report_to", "none"],
         cwd=REPOS / "watermark-learnability")
 

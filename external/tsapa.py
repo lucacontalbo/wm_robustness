@@ -1,5 +1,6 @@
 """TSAPA (genetic-algorithm paraphrasing), with the authors' ga_brief_v2.py unchanged. Run with the `tsapa`
-environment, on 2 GPUs (vLLM on the first, their BERT scorers on the second).
+environment, on 1 GPU: with one GPU their script puts its BERT scorers next to vLLM, whose memory share is set to
+0.8 (their VLLM_GPU_UTIL setting, default 0.95) to leave room for them.
 
 python external/tsapa.py KGW      -> out/external/TSAPA/attacked/KGW.jsonl
 
@@ -40,7 +41,7 @@ for old in (out_dir / "article_continuation").glob("*.jsonl"):   # their script 
 run([sys.executable, "ga_brief_v2.py", "--algorithm_name", name, "--watermark_model", "opt-1.3b",
      "--attack_model", ATTACKER.split("/")[-1], "--generator_type", "vllm", "--k", len(rows),
      "--in_dir", f"{work}/in/", "--out_dir", f"{out_dir}/"],
-    cwd=repo, MODEL_ROOT=f"{models}/", VLLM_TP="1")
+    cwd=repo, MODEL_ROOT=f"{models}/", VLLM_TP="1", VLLM_GPU_UTIL="0.8")
 
 # their script shuffles the texts with random.sample after seeding with 2025: same order here
 random.seed(2025)
