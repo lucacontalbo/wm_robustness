@@ -1,0 +1,21 @@
+diff --git a/watermark/semstamp/semstamp.py b/watermark/semstamp/semstamp.py
+index ca3690f..7cb44a7 100644
+--- a/watermark/semstamp/semstamp.py
++++ b/watermark/semstamp/semstamp.py
+@@ -267,14 +267,10 @@ class SemStamp(BaseWatermark):
+                 min_sim = min_sims[i].item()
+                 if (abs(min_sim) >= self.config.margin_m):
+                     select.append(i)
+-            if(len(select)==0):
+-                continue
+-            [new_text] = np.array([new_text])[select]
+-            accepted_text = list(new_text)
+-            if (len(accepted_text) == 0 and current_trials < self.config.N_max):
++            if len(select) == 0 and current_trials < self.config.N_max:
+                 continue
+             lsh_candidate = lsh_model.get_hash([new_text])[0]
+-            if lsh_candidate not in accept_mask:
++            if lsh_candidate not in accept_mask and current_trials < self.config.N_max:
+                 continue
+             if (lsh_candidate in accept_mask) or current_trials >= self.config.N_max:
+                 if current_trials >= self.config.N_max:

@@ -1,0 +1,53 @@
+"""TSAPA (genetic-algorithm paraphrasing), with the authors' ga_brief_v2.py unchanged. Run with the `tsapa`
+environment, on 2 GPUs (vLLM on the first, their BERT scorers on the second).
+
+python external/tsapa.py KGW      -> out/external/TSAPA/attacked/KGW.jsonl
+
+Their defaults: task article_continuation, w1=w2=w3=2.0, seed 2025, population 40, 5 generations. The
+generator is vLLM with ATTACKER (their default is an API model), tensor parallel 1. k = all our texts.
+"""
+import json
+import os
+import random
+import sys
+
+from ext import ATTACKER, REPOS, model_path, run, save, test_rows, todo, work_dir
+
+name = sys.argv[1]
+repo = REPOS / "TSAPA"
+work = work_dir("TSAPA", name)
+rows = test_rows(name)
+if not todo("TSAPA", name):
+    print(f"TSAPA {name}: already done")
+    sys.exit(0)
+
+# their script reads models from MODEL_ROOT/<name>
+models = work_dir("TSAPA") / "models"
+models.mkdir(exist_ok=True)
+for model in [ATTACKER, "bert-base-uncased"]:
+    link = models / model.split("/")[-1]
+    if not link.exists():
+        os.symlink(model_path(model), link)
+
+(work / "in" / "article_continuation").mkdir(parents=True, exist_ok=True)
+with open(work / "in" / "article_continuation" / f"watermarked_{name}_opt-1.3b.json", "w") as f:
+    for row in rows:
+        f.write(json.dumps({"text": row["watermarked"]}) + "\n")
+out_dir = work / "out"
+for old in (out_dir / "article_continuation").glob("*.jsonl"):   # their script appends: start clean
+    old.unlink()
+
+run([sys.executable, "ga_brief_v2.py", "--algorithm_name", name, "--watermark_model", "opt-1.3b",
+     "--attack_model", ATTACKER.split("/")[-1], "--generator_type", "vllm", "--k", len(rows),
+     "--in_dir", f"{work}/in/", "--out_dir", f"{out_dir}/"],
+    cwd=repo, MODEL_ROOT=f"{models}/", VLLM_TP="1")
+
+# their script shuffles the texts with random.sample after seeding with 2025: same order here
+random.seed(2025)
+order = random.sample(range(len(rows)), len(rows))
+[out_file] = (out_dir / "article_continuation").glob("*.jsonl")
+with open(out_file) as f:
+    outputs = [json.loads(line)["reparaphrase_text"] for line in f]
+assert len(outputs) == len(rows), "ga_brief_v2.py did not finish"
+for i, text in zip(order, outputs):
+    save("TSAPA", name, rows[i], text)

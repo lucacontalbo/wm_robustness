@@ -1,0 +1,159 @@
+# External attacks: what runs, and the choices made
+
+Published attacks run on our watermarked texts, **without edit budgets**, using the authors' code wherever it
+exists. Each wrapper in `external/` documents its own settings in its docstring; this file collects them.
+How to set up and run: at the end.
+
+## Common choices
+
+| Topic | Choice |
+|---|---|
+| Input | Our 500 watermarked texts per watermarker (OPT-1.3B, 200 tokens): `out/watermarked/<NAME>.jsonl` |
+| Output | `out/external/<ATTACK>/attacked/<NAME>.jsonl`, then `run_detect.py NAME ATTACK` and `run_metrics.py NAME ATTACK`: **same detector, threshold and metrics as our attack**, including the edit distance to our watermarked text |
+| Budget | None: each attack runs in its default (unconstrained) mode |
+| Parameters | Each repository's defaults (its scripts or README); every deviation is listed below |
+| Attacker LLM | **Llama-3.1-8B-Instruct** (`ATTACKER` in `common.py`) wherever a method uses a general LLM, also where the paper used another one. Our own attack keeps LLaDA |
+| Exceptions | Models that *are* the method stay: DIPPER (DIPPER-x, WS), Smoothing's reference OPT-125m (must share OPT's tokenizer), SCTS's distilroberta-base (the paper's), TSAPA's BERT scorers, RLCracker's P-SP/MiniLM rewards |
+| Training texts | Attacks that learn from watermarked text get **our** watermark's output on C4 realnewslike documents that are not test prompts (`prepare_c4_train.py`, `run_generate_train.py`, same generation settings as the test texts) |
+| Amounts | The defaults of each repository. WS: 30,000 (`nb_queries` in its scrubbing configs). RLCracker: 100 training + 20 validation (`train_100.json`, `validation_20.json` in its README). B4: 200,000 (paper, Sec. 4.3.3 and App. C; also `EN_SIZE` in its code). WS uses the first 30,000 of B4's texts. Adaptive generates its own: 296 prompts × 32 surrogate keys (`--samples` default, `preprocess_dpo.py`) |
+| Seeds | `SEED + prompt_id` per text where the code samples |
+| Generation-time attacks | De-mark, Smoothing and Pang do not edit a text: they make the watermarked model write a **new continuation of the same C4 prompt**. Their edit distance to our text is reported but is not an edit budget |
+
+## Coverage
+
+| Attack | Paper | Code | Watermarkers | Env | GPUs |
+|---|---|---|---|---|---|
+| DIPPER-20/40/60 | Krishna et al. 2023 | authors' `DipperParaphraser` | all 9 | wm | 1 |
+| SCTS | Wu & Chandrasekaran 2024 | **re-implemented** (no code released) | KGW, Unigram | wm | 1 |
+| SIRA | Cheng et al. 2025 | authors' scripts, unchanged | all 9 | sira | 1 |
+| BIRA | Bias-Inversion Rewriting | authors' `BIRAAttack` | all 9 | bira | 1 |
+| TSAPA | The Mark Fades | authors' `ga_brief_v2.py`, unchanged | all 9 | tsapa | 2 |
+| RLCracker | RLCracker | authors' GRPO training + generation | all 9 | rlcracker | 4 |
+| Adaptive | Diaa et al. | authors' MarkLLM fork (data, DPO) | 8 (not SEMSTAMP) | adaptive | 4 |
+| B4 | Huang et al. 2025 | authors' `ContrastiveProcessor`; proxy by Gu et al.'s distillation | KGW, Unigram | b4 | 4 train, 2 attack |
+| WS | Jovanović et al. 2024 | authors' attacker, scrubbing | KGW, Unigram | ws | 1 |
+| De-mark | Chen et al. 2025 | authors' generation functions | KGW, DIP | wm | 1 |
+| Smoothing | Chang et al. | authors' `DenoiseWatermarkLogitsWarper` | KGW, Unigram, DIP, SIR | wm | 1 |
+| Pang | No Free Lunch (Pang et al.) | authors' `generate_wm` | KGW, Unigram | wm | 1 |
+
+Attacks limited to some watermarkers only support those families in their code or method (green/red lists).
+
+### Skipped
+- **Revisiting the robustness of watermarking to paraphrasing attacks**: the green-list estimation code is not released.
+- **Character-level perturbations**: skipped by decision.
+- **Pang, multiple-keys attack**: our watermarks use a single key, so it does not apply (the detector-query attack runs).
+- **Adaptive on SEMSTAMP**: not in their MarkLLM fork.
+
+## Per attack
+
+**DIPPER** (`external/dipper.py`). Lexical diversity 20, 40, 60 (three attacks); order diversity 0; the C4 prompt as
+context; 3 sentences at a time; sampling with top_p 0.75 (the authors' example). Model `kalpeshk2011/dipper-paraphraser-xxl`.
+
+**SCTS** (`external/scts.py`). Re-implements the paper's Algorithms 1 and 2. Paper settings: distilroberta-base
+gives k = 5 substitutes (original excluded); the self color test (SCT) is one greedy query of the watermarked model
+asking for a random string of the two phrases, then a chi-square test with p < 0.01; one left-to-right scan; KGW
+skips a position after a substitution, Unigram does not. Choices where the paper is silent, or where it used
+instruction-tuned models and we have OPT-1.3B (a base model):
+- the prompt is the paper's, ending with 10 phrases in seeded random order, so the base model has a pattern to continue; 150 new tokens; the watermark is on;
+- tokens instead of words: distilroberta and OPT share GPT-2's BPE, so every candidate is one OPT token; counts are on token ids;
+- the masked LM sees the text without the C4 prompt; KGW starts at the second token (the first one's context is in the prompt, and our detector does not score it);
+- no budget: the paper's "unconstrained" setting (budget 1.0).
+
+**SIRA** (`external/sira.py`). Their `pre_attack.py` (self-information threshold 30) and `attack.py`, unchanged;
+greedy, 256 new tokens; LLM = ATTACKER instead of their Llama-3.2-3B.
+
+**BIRA** (`external/bira.py`). Their `run_attack.sh` settings for the local backend: Llama-3.1-8B-Instruct (their
+own default), beta −4.0, percentile 50, sampling, learning rate 0.125, at most 20 iterations, 1,500 new tokens.
+Only change: the model id in their config (`Meta-Llama-3.1-8B-Instruct` → the id we download).
+
+**TSAPA** (`external/tsapa.py`). Their `ga_brief_v2.py`, unchanged: article continuation, w1 = w2 = w3 = 2.0, seed
+2025, population 40, 5 generations. Their default generator is an API model; here vLLM with ATTACKER (tensor
+parallel 1), on 2 GPUs. Their script shuffles the texts with its seed: the wrapper reproduces the order to map
+outputs back.
+
+**RLCracker** (`external/rlcracker.py`, stages `train`, `attack`). One rephraser per watermarker, trained with their
+`grpo_reph.py` and the command of their README (4 GPUs, ZeRO-2, lr 5e-7, KL reward 0.9, semantic weight 15,
+perplexity weight 0.1, temperature 0.7, completions of 10–600 tokens) on 100 training + 20 validation texts, as in
+the paper. Policy = ATTACKER (their default is Qwen3-8B). Attack: their `evaluation.py` generation (system prompt,
+rephrase instruction 7, sampling at 0.7, 100–600 new tokens) through their own functions; their evaluation script
+itself has hard-coded paths and detectors, so it is not called. The final trained model is used.
+
+**Adaptive** (`external/adaptive.py`, stages `data`, `train`, `attack`). As in the paper the attacker does not know
+the key: it watermarks its own texts (MarkMyWords training prompts, 296 per key) with **32 surrogate keys** (10, 20,
+…, 320), paraphrases each 8 times, rates them, and trains with DPO (their `preprocess_dpo.py` and `dpo_train.py`
+with `trainer_runner.sh` settings: LoRA r 32, alpha 16, lr 5e-4, 1 epoch). Changes:
+- their `main()` changes the key only for KGW/Unigram; for the others it would train with the default key, which is
+  also **our** key. The wrapper sets a surrogate key for every method (SynthID: 30 seeded keys; SIR, whose secret is
+  its random token mapping: a seeded mapping per key);
+- provider, paraphraser and judge are all ATTACKER; the judge is their local `LLMTextRater` (commented out in their
+  code) instead of GPT-4o-mini; their paraphrasers were Qwen2.5-3B and Llama-3.2-3B;
+- no wandb.
+
+**B4** (`external/b4.py`, stages `train`, `attack`). B4 needs a proxy P_w of the watermarked distribution. Their
+released checkpoint approximates Llama-2 under Unigram, so it does not apply; P_w is trained with Gu et al.'s
+`train_sampling_distill.py` (watermark-learnability, sampling-based distillation, the method named in B4's checkpoint)
+with the arguments of their Llama script, which match B4's paper (App. C): FSDP on 4 GPUs, batch 128 (8 × 4 GPUs
+× 4 accumulation), lr 1e-5 cosine, 500 warmup steps, blocks of 256 tokens, bf16; and the paper's **5 epochs**,
+keeping the epoch with the best validation loss (5% of the texts held out, Gu's default split). Student = ATTACKER, because P_w must share the paraphraser's
+tokenizer. Data: 200,000 of our watermarked training texts, text only, as in Gu's files. Attack: their `attack.sh`
+(prompt 4, coefficient 1.0, closed_form off, 10 beams, 300 new tokens), with ATTACKER as paraphraser P_f and as
+the original of P_w (both gemma-2-2b-it in their script). Changes: their loop builds chat messages only for Gemma or
+Qwen names, so the same loop is written in the wrapper with Gemma's message format and EOS as padding (as their
+`load_model` does for Llama); batch 8 instead of 32, for memory (beam search results do not depend on it).
+Where B4's code and paper differ, the code is followed (default of the released implementation): its `attack.sh`
+uses prompt 4 and the fixed coefficient 1.0, while the paper reports instruction 1 (prompt 3 in the code) and the
+closed-form solution with a sweep over epsilon (no single default). The paper's proxy for Llama-2 is the base
+Gemma-2-2B, the code's checkpoint is distilled from gemma-2-2b-it; here it is ATTACKER in both roles.
+
+**WS** (`external/ws.py`). Their scrubbing configs (`configs/scrubbing/llama7b/dipper_dolly_lefthash.yaml` for KGW,
+`..._gptwm.yaml` for Unigram): **DIPPER** paraphraser (lexical 60, order 20, 3 sentences), "fast" learning from
+30,000 watermarked texts, seed 123. DIPPER is what their released scrubbing configs use for every scheme and every
+server model; PEGASUS and GPT-3.5 configs exist only for the self-hash scheme. Like in the paper, the attacker learns
+n-gram statistics in DIPPER's (T5) tokens while the watermark works on the server's tokens. Changes: their query
+files are written from our training texts instead of being generated by their server; the "base" (unwatermarked)
+queries are the human C4 continuations of the same prompts; no Neptune; their evaluator is replaced by the call it
+makes (`generate("prompt ||| text")`).
+
+**De-mark** (`external/demark.py`). Their `scripts/watermark_removal` settings: delta_predicted 2, multiplier 1,
+top-20 tokens, top-k sampling. Adaptations: their simulated watermark is replaced by ours (KGW green lists; DiPmark
+permutation), so the removal works against exactly our watermark; context width = our watermark's (KGW 1, DiPmark
+5) instead of 3; 200 new tokens instead of 300; their query prompt exists only for Llama-3 and Mistral chat templates,
+so the same wording is used as plain text for OPT.
+
+**Smoothing** (`external/smoothing.py`). Their `run_opt.sh`: reference OPT-125m, strength 0.5, top-20, bounds 0 and 1.
+Their `main.py` passes `strength=` but the class takes `attack_alpha=`, so 0.5 is passed as `attack_alpha`. Same
+generation settings as our watermarked texts.
+
+**Pang** (`external/pang.py`). Detector-query removal: at each step the attacker queries the detector on (at most 5)
+likely next tokens and prefers the lowest score. Their `--action removal` defaults (temperature 0.5, 200 new
+tokens). Their watermark and detector are replaced by ours (the "detection API" is our detector's score; a text too
+short to score counts as 0); logits keep OPT's full width (50,272) because our green lists use it.
+
+## Not verified yet
+
+- **Only SCTS has run**: a CPU smoke test with OPT-125m on one text each. KGW: 650 SCT queries, 68 substitutions,
+  z-score 3.84 → −0.71. Unigram: 1,000 SCT queries, 154 substitutions (no skip after a success, so many more),
+  z-score 9.19 → −4.00, with clearly degraded fluency. The other wrappers have only been compiled; no external environment has been built and no
+  attack has run on GPU.
+- Memory is a risk for RLCracker (full GRPO of an 8B model on 4 × 64 GB), B4 training (FSDP of 8B on 4 GPUs) and the
+  B4 attack (three 8B models, 10 beams, on 2 GPUs). DIPPER-XXL in fp32 takes about 45 GB.
+- TSAPA's script sets `CUDA_VISIBLE_DEVICES=0,1,2,3` itself; with 2 GPUs allocated, check that vLLM and the scorers
+  land on different GPUs.
+- SIRA's `attack.py` rewrites its output from the start, so after a timeout SIRA restarts from scratch.
+- WS and B4 need the training texts first (KGW, Unigram: 200,000 each; several GPU-hours).
+
+## Setup and run
+
+    ./external/setup.sh               # login node: repositories at pinned commits, 7 conda envs, models, C4 prompts
+    ./slurm/submit_all.sh             # dry run: prints the sbatch commands
+    ./slurm/submit_all.sh --submit    # submits everything: our attack and all external attacks
+
+`submit_all.sh` makes each step wait for the ones it needs (`afterok`): watermarked texts and thresholds → attacks
+→ detection and metrics; training texts → training stages → attack. It skips finished steps, so after a failure or
+a 24 h timeout: `scancel` the jobs still waiting (they never start once a dependency failed), fix the cause if
+needed, and run it again. A step waits for **all** watermarkers of the step before it, so one slow watermarker
+(e.g. SEMSTAMP generation) delays the next step for all of them.
+
+Single steps can be submitted by hand with `slurm/external.sbatch` (usage in its header). Array indices follow
+`NAMES`: 0 KGW, 1 Unigram, 2 Unbiased, 3 DIP, 4 SynthID, 5 EXPEdit, 6 ITSEdit, 7 SEMSTAMP, 8 SIR. EXPEdit and
+ITSEdit get `--cpus-per-task=32` where detection runs, as for our attack.

@@ -1,0 +1,63 @@
+#!/bin/bash
+# One external attack (EXTERNAL.md) on one watermarker per array task (the order is in NAMES), then detection and
+# metrics. Attack loops resume where they stopped: after a timeout, submit the same command again.
+#   mkdir -p logs
+#   sbatch --array=0-8 slurm/external.sbatch SIRA                      # attack + run_detect + run_metrics
+#   sbatch --array=0,1 --gres=gpu:4 slurm/external.sbatch B4 train     # stages: see EXTERNAL.md
+#   sbatch --array=0,1 slurm/external.sbatch train-texts 200000        # training texts (run_generate_train.py)
+#   sbatch --array=0-8 slurm/external.sbatch base                      # watermarked texts + thresholds only
+# Usually all of this is submitted by slurm/submit_all.sh.
+# GPUs per attack (--gres=gpu:N): TSAPA and B4 attack 2; RLCracker, Adaptive and B4 train 4; the others 1.
+#SBATCH --account=IscrC_VEC-ATCK
+#SBATCH --partition=boost_usr_prod
+#SBATCH --time=24:00:00
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=120G
+#SBATCH --gres=gpu:1
+#SBATCH --job-name=ext
+#SBATCH --output=./logs/%x_%A_%a.out
+
+set -euo pipefail
+set -x
+cd "$SLURM_SUBMIT_DIR"
+ATTACK=$1
+STAGE=${2:-attack}
+
+export HF_HOME="$PWD/.cache/huggingface" NLTK_DATA="$PWD/nltk_data"   # as in setup.sh
+export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_DATASETS_OFFLINE=1 HF_EVALUATE_OFFLINE=1 TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1
+export WANDB_MODE=disabled
+
+NAMES=(KGW Unigram Unbiased DIP SynthID EXPEdit ITSEdit SEMSTAMP SIR)
+NAME=${NAMES[$SLURM_ARRAY_TASK_ID]}
+
+case $ATTACK in
+    DIPPER-*)               ENV=wm;        CMD=(external/dipper.py "$NAME" "${ATTACK#DIPPER-}") ;;
+    SCTS)                   ENV=wm;        CMD=(external/scts.py "$NAME") ;;
+    De-mark)                ENV=wm;        CMD=(external/demark.py "$NAME") ;;
+    Smoothing)              ENV=wm;        CMD=(external/smoothing.py "$NAME") ;;
+    Pang)                   ENV=wm;        CMD=(external/pang.py "$NAME") ;;
+    SIRA)                   ENV=sira;      CMD=(external/sira.py "$NAME") ;;
+    BIRA)                   ENV=bira;      CMD=(external/bira.py "$NAME") ;;
+    TSAPA)                  ENV=tsapa;     CMD=(external/tsapa.py "$NAME") ;;
+    WS)                     ENV=ws;        CMD=(external/ws.py "$NAME") ;;
+    RLCracker)              ENV=rlcracker; CMD=(external/rlcracker.py "$STAGE" "$NAME") ;;
+    Adaptive)               ENV=adaptive;  CMD=(external/adaptive.py "$STAGE" "$NAME") ;;
+    B4)                     ENV=b4;        CMD=(external/b4.py "$STAGE" "$NAME") ;;
+    train-texts)            ENV=wm;        CMD=(run_generate_train.py "$NAME" "$STAGE") ;;
+    base)                   ENV=wm;        CMD=(run_generate.py "$NAME") ;;   # + calibration, below
+    *) echo "unknown attack $ATTACK"; exit 1 ;;
+esac
+
+nvidia-smi -L
+export PATH="$HOME/miniconda3/envs/$ENV/bin:$PATH"     # the env's python, accelerate, torchrun, vllm
+"$HOME/miniconda3/envs/$ENV/bin/python" "${CMD[@]}"
+
+if [ "$ATTACK" = base ]; then                             # watermarked texts and threshold, as in job.sbatch
+    [ -f "out/thresholds/$NAME.json" ] || "$HOME/miniconda3/envs/wm/bin/python" run_calibrate.py "$NAME"
+elif [ "$STAGE" = attack ]; then                            # score the attacked texts with our detector and metrics
+    python="$HOME/miniconda3/envs/wm/bin/python"
+    "$python" run_detect.py "$NAME" "$ATTACK"
+    "$python" run_metrics.py "$NAME" "$ATTACK"
+fi
