@@ -12,8 +12,8 @@ cd "$(dirname "$0")/.."
 mkdir -p logs
 
 NAMES=(KGW Unigram Unbiased DIP SynthID EXPEdit ITSEdit SEMSTAMP SIR)   # same order as in the sbatch scripts
-ALL="0 1 2 3 4 7 8"                     # EXPEdit (5) and ITSEdit (6) are skipped
-NO_SEMSTAMP="0 1 2 3 4 8"               # B4, WS and SCTS skip SEMSTAMP (7) for now: its generation is too slow
+ALL="0 4 8"                             # KGW, SynthID, SIR only, by decision (one per family; fewer jobs)
+NO_SEMSTAMP="0 4 8"                     # B4, WS and SCTS skip SEMSTAMP (7): same as ALL while it is not in ALL
 N_TEST=500                                   # N_WATERMARKED in common.py
 X=out/external
 

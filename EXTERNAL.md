@@ -33,7 +33,9 @@ How to set up and run: at the end.
 | B4 | Huang et al. 2025 | authors' `bi_contrastive_paraphrase`; proxy by Gu et al.'s distillation | 6, not SEMSTAMP (paper: KGW, Unigram) | b4 | 1 |
 | WS | Jovanović et al. 2024 | authors' attacker, scrubbing | 6, not SEMSTAMP (paper: KGW family) | ws | 1 |
 
-Every attack runs on the 7 watermarkers we run (EXPEdit and ITSEdit are skipped, see Setup and run). SCTS, WS and
+**`submit_all.sh` runs only KGW, SynthID and SIR** (by decision, to reduce the number of jobs): one watermarker per
+family (green list; distortion-free, the deployed one; semantic), and every attack runs on all three. The table
+below says what each attack supports; the code runs on all of it. SCTS, WS and
 B4 were designed for, or only tested on, the KGW family; they use no internal information of the watermark (only
 texts, queries, and the context length h of its token bias, a public setting), so they run unchanged on the others,
 where they may simply work less well. "(paper: …)" marks these extensions, made by decision. SEMSTAMP is left out
@@ -192,6 +194,7 @@ Each departure from the authors' defaults or from the first plan, in the order i
 | 21 | Training texts | 100,000 for every watermarker except SEMSTAMP (120, for RLCracker), generated in batches of 32 |
 | 22 | Job dependencies | One job per watermarker, waiting only for that watermarker's jobs |
 | 23 | SEMSTAMP for SCTS, WS, B4 | Skipped for now (generation too slow); the code supports it |
+| 24 | Watermarkers run | KGW, SynthID, SIR only (one per family), all attacks on each; training texts kept at 100,000 (B4's smallest validated size). If SIR's texts are too slow, lower it for SIR only, as an untested choice |
 
 ## Not verified yet
 
@@ -223,5 +226,6 @@ training texts may need more than one 24 h job: run the script again after a tim
 
 Single steps can be submitted by hand with `slurm/external.sbatch` (usage in its header). Array indices follow
 `NAMES`: 0 KGW, 1 Unigram, 2 Unbiased, 3 DIP, 4 SynthID, 5 EXPEdit, 6 ITSEdit, 7 SEMSTAMP, 8 SIR.
-**EXPEdit and ITSEdit (5, 6) are skipped** by `submit_all.sh` (by decision: their detection needs a full node of
+**Only KGW, SynthID and SIR (0, 4, 8) are run** (`ALL` in `submit_all.sh`; the other indices can be added back
+there). **EXPEdit and ITSEdit (5, 6) are skipped** by `submit_all.sh` (by decision: their detection needs a full node of
 CPUs). Every job gets 8 CPUs.

@@ -45,7 +45,8 @@ REPOS=$ROOT/external/repos
 make_env sira 3.9       -r "$REPOS/Self-information-Rewrite-Attack/requirements.txt" transformers==4.46.3 torch==2.5.1
 make_env bira 3.10      -r "$REPOS/Bias-Inversion-Rewriting-Attack/requirements.txt"       # fully pinned by the authors
 make_env tsapa 3.10     -r "$REPOS/TSAPA/requirements.txt" vllm==0.6.3.post1
-make_env rlcracker 3.11 -r "$REPOS/RLCracker/requirements.txt" peft==0.16.0           # theirs pins vllm, trl, transformers; peft for LoRA
+make_env rlcracker 3.11 -r "$REPOS/RLCracker/requirements.txt"                       # theirs pins vllm, trl, transformers
+conda run -n rlcracker pip install -q --no-cache-dir peft==0.16.0   # LoRA (EXTERNAL.md); also into an existing env
 make_env adaptive 3.11  -r "$REPOS/Adaptive-MarkLLM/requirements.txt" torch==2.5.1 transformers==4.46.3 \
                    trl==0.11.4 peft==0.13.2 accelerate==1.1.1
 make_env b4 3.11        torch==2.5.1 transformers==4.45.2 accelerate==1.0.1 datasets evaluate scikit-learn scipy \
