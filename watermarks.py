@@ -103,8 +103,18 @@ class Watermark:
             return text[len(prompt):]
         raise ValueError(f"cannot strip the prompt: {prompt!r}")
 
+    def reset_state(self):
+        """Per-text state that MarkLLM's own generate_watermarked_text resets, for direct use of the processor."""
+        if self.name == "SynthID":
+            self.wm.logits_processor.state = None
+        if hasattr(self.wm, "utils") and hasattr(self.wm.utils, "cc_history"):    # DIP, Unbiased
+            self.wm.utils.state_indicator = 0
+            self.wm.utils.cc_history.clear()
+
     def generate_batch(self, prompts, seed):
-        """Like generate(), for many prompts at once. Only for watermarks that are a logits processor."""
+        """Like generate(), for many prompts at once. Only for watermarks that are a logits processor.
+        DIP and Unbiased share their seen-context history across the batch (contexts rarely repeat across texts)."""
+        self.reset_state()
         torch.manual_seed(seed)
         self.tokenizer.padding_side = "left"
         inputs = self.tokenizer(prompts, return_tensors="pt", padding=True).to(DEVICE)

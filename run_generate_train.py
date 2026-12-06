@@ -3,7 +3,8 @@
 python run_generate_train.py KGW 30000      -> out/train/KGW.jsonl (resumable)
 
 Prompts come from prepare_c4_train.py, so they differ from the test prompts. Same generation and
-length filter as run_generate.py; KGW and Unigram are generated in batches (they need many texts).
+length filter as run_generate.py; the logits-processor watermarks are generated in batches (B4 needs 100,000 texts);
+SEMSTAMP, which rejects whole sentences, one text at a time.
 """
 import sys
 
@@ -12,7 +13,7 @@ from tqdm import tqdm
 from common import C4_TRAIN, LENGTH, OUT, SEED, append_jsonl, read_jsonl
 from watermarks import Watermark
 
-BATCHED = {"KGW", "Unigram"}
+BATCHED = {"KGW", "Unigram", "Unbiased", "DIP", "SynthID", "SIR"}
 BATCH_SIZE = 32
 
 name, n = sys.argv[1], int(sys.argv[2])

@@ -24,25 +24,32 @@ How to set up and run: at the end.
 | Attack | Paper | Code | Watermarkers | Env | GPUs |
 |---|---|---|---|---|---|
 | DIPPER-20/40/60 | Krishna et al. 2023 | authors' `DipperParaphraser` | all 9 | wm | 1 |
-| SCTS | Wu & Chandrasekaran 2024 | **re-implemented** (no code released) | KGW, Unigram | wm | 1 |
+| SCTS | Wu & Chandrasekaran 2024 | **re-implemented** (no code released) | 6, not SEMSTAMP (paper: KGW, Unigram) | wm | 1 |
 | SIRA | Cheng et al. 2025 | authors' scripts, unchanged | all 9 | sira | 1 |
 | BIRA | Bias-Inversion Rewriting | authors' `BIRAAttack` | all 9 | bira | 1 |
 | TSAPA | The Mark Fades | authors' `ga_brief_v2.py`, unchanged | all 9 | tsapa | 1 |
 | RLCracker | RLCracker | authors' GRPO training (with LoRA) + generation | all 9 | rlcracker | 1 |
-| Adaptive | Diaa et al. | authors' MarkLLM fork (data, DPO) | 8 (not SEMSTAMP) | adaptive | 2 data, 1 train and attack |
-| B4 | Huang et al. 2025 | authors' `bi_contrastive_paraphrase`; proxy by Gu et al.'s distillation | KGW, Unigram | b4 | 1 |
-| WS | Jovanović et al. 2024 | authors' attacker, scrubbing | KGW, Unigram | ws | 1 |
+| Adaptive | Diaa et al. | authors' MarkLLM fork (data, DPO) | 7 (SEMSTAMP added to their fork) | adaptive | 2 data, 1 train and attack |
+| B4 | Huang et al. 2025 | authors' `bi_contrastive_paraphrase`; proxy by Gu et al.'s distillation | 6, not SEMSTAMP (paper: KGW, Unigram) | b4 | 1 |
+| WS | Jovanović et al. 2024 | authors' attacker, scrubbing | 6, not SEMSTAMP (paper: KGW family) | ws | 1 |
 
-Attacks limited to some watermarkers only support those families in their code or method (green/red lists).
+Every attack runs on the 7 watermarkers we run (EXPEdit and ITSEdit are skipped, see Setup and run). SCTS, WS and
+B4 were designed for, or only tested on, the KGW family; they use no internal information of the watermark (only
+texts, queries, and the context length h of its token bias, a public setting), so they run unchanged on the others,
+where they may simply work less well. "(paper: …)" marks these extensions, made by decision. SEMSTAMP is left out
+of these three for now (see Skipped).
 
 ### Skipped
+- **SCTS, WS and B4 on SEMSTAMP**: skipped for now, by decision, for time only (the code supports it). SEMSTAMP generates by
+  rejecting whole sentences, one text at a time: B4 and WS would need 100,000 SEMSTAMP training texts, and SCTS about
+  1,000 SEMSTAMP generations per attacked text. To add them later, put index 7 back in `NO_SEMSTAMP` in
+  `slurm/submit_all.sh`.
 - **Revisiting the robustness of watermarking to paraphrasing attacks**: the green-list estimation code is not released.
 - **Character-level perturbations**: skipped by decision.
 - **Generation-time attacks: De-mark, Smoothing, Pang (detector-query and multiple-keys)**: skipped by decision. They
   do not edit our watermarked text but make the watermarked model write a new continuation of the same prompt, so
   edit distance, budget and similarity to our text would not mean the same as for the other attacks. Their
   wrappers (`external/demark.py`, `smoothing.py`, `pang.py`) and the per-attack notes below are kept, unused.
-- **Adaptive on SEMSTAMP**: not in their MarkLLM fork.
 
 ## Per attack
 
@@ -57,7 +64,16 @@ instruction-tuned models and we have OPT-1.3B (a base model):
 - the prompt is the paper's, ending with 10 phrases in seeded random order, so the base model has a pattern to continue; 150 new tokens; the watermark is on;
 - tokens instead of words: distilroberta and OPT share GPT-2's BPE, so every candidate is one OPT token; counts are on token ids;
 - the masked LM sees the text without the C4 prompt; KGW starts at the second token (the first one's context is in the prompt, and our detector does not score it);
-- no budget: the paper's "unconstrained" setting (budget 1.0).
+- no budget: the paper's "unconstrained" setting (budget 1.0);
+- **other watermarkers (by decision)**: the bias of a token depends on h previous tokens (`CONTEXT` in
+  `watermarks.py`: KGW 1, Unigram 0, SynthID 4, DIP and Unbiased 5, SIR and SEMSTAMP 0). The phrases are "h previous
+  tokens + token", the scan starts at token h and a substitution advances by h + 1: for KGW and Unigram this is
+  exactly the paper's rule (2 and 1). This generalization is mine. SEMSTAMP is skipped for now; the code supports it:
+  SEMSTAMP is not a logits processor, so its queries
+  use its own generation (sentence-level rejection sampling, which samples instead of greedy), one at a time: very
+  slow. For DIP, repeated contexts are not watermarked by design (its history), and the SCT prompt repeats phrases,
+  so most DIP tests should come out "same color"; queries are batched, so DIP's history is shared by the 32 texts and
+  5 candidates of a batch.
 
 **SIRA** (`external/sira.py`). Their `pre_attack.py` (self-information threshold 30) and `attack.py`, unchanged;
 greedy, 256 new tokens; LLM = ATTACKER instead of their Llama-3.2-3B.
@@ -92,7 +108,8 @@ Attack: the adapter is merged into ATTACKER (vLLM loads full models only), then 
 evaluation script itself has hard-coded paths and detectors, so it is not called. The final trained model is used.
 
 **Adaptive** (`external/adaptive.py`, stages `data`, `train`, `attack`). As in the paper the attacker does not know
-the key: it watermarks its own texts (MarkMyWords training prompts, 30 per key instead of their 296, by decision) with **32 surrogate keys** (10, 20,
+the key: it watermarks its own texts (SEMSTAMP, missing from their fork, is copied in from our patched MarkLLM by
+`external/setup.sh`, with its secret `prime_P` replaced by a surrogate key) (MarkMyWords training prompts, 30 per key instead of their 296, by decision) with **32 surrogate keys** (10, 20,
 …, 320), paraphrases each 8 times, rates them, and trains with DPO (their `preprocess_dpo.py` and `dpo_train.py`
 with `trainer_runner.sh` settings: LoRA r 32, alpha 16, lr 5e-4, 1 epoch). Changes:
 - their `main()` changes the key only for KGW/Unigram; for the others it would train with the default key, which is
@@ -102,7 +119,8 @@ with `trainer_runner.sh` settings: LoRA r 32, alpha 16, lr 5e-4, 1 epoch). Chang
   code) instead of GPT-4o-mini; their paraphrasers were Qwen2.5-3B and Llama-3.2-3B;
 - no wandb.
 
-**B4** (`external/b4.py`, stages `train`, `attack`). Models: **gemma-2-2b-it** as paraphraser P_f, as the original
+**B4** (`external/b4.py`, stages `train`, `attack`). On 6 watermarkers: the paper's KGW and Unigram, and by decision
+Unbiased, DIP, SynthID and SIR (the method only needs watermarked texts); SEMSTAMP skipped for now. Models: **gemma-2-2b-it** as paraphraser P_f, as the original
 of the proxy P_w and as the student distilled into P_w, as in their `attack.sh` and released checkpoint (an exception
 to the shared attacker, by decision). B4 needs P_w to imitate the watermarked distribution; their released one
 imitates Llama-2 under Unigram with their key, so it does not apply, and P_w is trained with Gu et al.'s
@@ -117,8 +135,10 @@ instruction 1 (prompt 3 in the code; `attack.sh` uses 4) and the closed-form sol
 (`attack.sh`'s `kl_threshold` value; the paper sweeps ε and gives no single default). The paper's proxy for Llama-2
 is the base Gemma-2-2B; the code's checkpoint name says gemma-2-2b-it, which is used here.
 
-**WS** (`external/ws.py`). Their scrubbing configs (`configs/scrubbing/llama7b/dipper_dolly_lefthash.yaml` for KGW,
-`..._gptwm.yaml` for Unigram): **DIPPER** paraphraser (lexical 60, order 20, 3 sentences), "fast" learning from
+**WS** (`external/ws.py`). Their scrubbing configs `configs/scrubbing/llama7b/dipper_dolly_<scheme>.yaml`, the scheme
+chosen by the watermark's context h: `lefthash` (h = 1) for KGW; `gptwm` (h = 0) for Unigram and, by decision, SIR and
+SEMSTAMP (SEMSTAMP skipped for now); `selfhash` (h = 3, their longest) for DIP and Unbiased (h = 5) and SynthID (h = 4), by decision. The
+attacker only counts tokens in our texts, so the method is unchanged; the config only states the assumed scheme: **DIPPER** paraphraser (lexical 60, order 20, 3 sentences), "fast" learning from
 30,000 watermarked texts, seed 123. DIPPER is what their released scrubbing configs use for every scheme and every
 server model; PEGASUS and GPT-3.5 configs exist only for the self-hash scheme. Like in the paper, the attacker learns
 n-gram statistics in DIPPER's (T5) tokens while the watermark works on the server's tokens. Changes: their query
@@ -167,6 +187,11 @@ Each departure from the authors' defaults or from the first plan, in the order i
 | 16 | B4 records | Its prompt number is saved as `b4_prompt_id` (it overwrote the text's `prompt_id`); `save()` now refuses attack-specific fields that would overwrite standard ones |
 | 17 | Budget of external attacks | Per text, budget = edit distance (Levenshtein over OPT tokens: insertions, deletions, substitutions) / n_tokens, the reverse of our attack's round(budget × n_tokens) edits; can exceed 1. The summary has one row per external attack, with the mean budget. Attack-specific fields are kept in the per-text records |
 | 18 | De-mark, Smoothing, Pang | Skipped: generation-time attacks write a new continuation instead of editing our text, so their budget and similarity are not comparable |
+| 19 | SCTS, WS, B4 on the other watermarkers | They use no watermark internals, so they run unchanged on every watermarker (possibly with poor results). SCTS: context h from `CONTEXT`, generalizing the paper's skip rule; WS: the scheme config closest to h |
+| 20 | Adaptive on SEMSTAMP | Our patched MarkLLM SemStamp is added to their fork (`external/setup.sh`); surrogate key = `prime_P` |
+| 21 | Training texts | 100,000 for every watermarker except SEMSTAMP (120, for RLCracker), generated in batches of 32 |
+| 22 | Job dependencies | One job per watermarker, waiting only for that watermarker's jobs |
+| 23 | SEMSTAMP for SCTS, WS, B4 | Skipped for now (generation too slow); the code supports it |
 
 ## Not verified yet
 
@@ -179,7 +204,9 @@ Each departure from the authors' defaults or from the first plan, in the order i
 - One GPU for B4 training (full fine-tuning of a 2.6B model: about 45 GB) and for TSAPA (vLLM plus two BERT models)
   should fit in 64 GB, but has not been tried.
 - SIRA's `attack.py` rewrites its output from the start, so after a timeout SIRA restarts from scratch.
-- WS and B4 need the training texts first (KGW, Unigram: 100,000 each; several GPU-hours).
+- WS and B4 need 100,000 training texts per watermarker first (batches of 32; never timed). SIR, whose processor
+  embeds the context at every step, is likely the slowest.
+- The SEMSTAMP port into Adaptive's fork has only been checked to apply and parse, not run.
 
 ## Setup and run
 
@@ -190,8 +217,9 @@ Each departure from the authors' defaults or from the first plan, in the order i
 `submit_all.sh` makes each step wait for the ones it needs (`afterok`): watermarked texts and thresholds → attacks
 → detection and metrics; training texts → training stages → attack. It skips finished steps, so after a failure or
 a 24 h timeout: `scancel` the jobs still waiting (they never start once a dependency failed), fix the cause if
-needed, and run it again. A step waits for **all** watermarkers of the step before it, so one slow watermarker
-(e.g. SEMSTAMP generation) delays the next step for all of them.
+needed, and run it again. Each job is for one watermarker and waits only for
+that watermarker's earlier jobs, so a slow watermarker does not hold back the others. The 100,000
+training texts may need more than one 24 h job: run the script again after a timeout, and it continues.
 
 Single steps can be submitted by hand with `slurm/external.sbatch` (usage in its header). Array indices follow
 `NAMES`: 0 KGW, 1 Unigram, 2 Unbiased, 3 DIP, 4 SynthID, 5 EXPEdit, 6 ITSEdit, 7 SEMSTAMP, 8 SIR.

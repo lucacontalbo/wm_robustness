@@ -17,7 +17,8 @@ paraphraser and judge are all ATTACKER (their provider is the same model). Chang
   - the judge is their local LLMTextRater ("llm_judge", commented out in their code) instead of GPT-4o-mini.
   - the paraphraser list is ATTACKER only, instead of Qwen2.5-3B and Llama-3.2-3B.
 DPO settings are those of their trainer_runner.sh (LoRA r=32, alpha=16, lr 5e-4, 1 epoch, ...), without wandb.
-SEMSTAMP is not in their fork, so it is not attacked.
+SEMSTAMP is not in their fork: external/setup.sh adds our MarkLLM's SemStamp (with our fix) to it, and a surrogate
+key replaces its secret prime_P. Its generation (sentence-level rejection sampling) is slow.
 """
 import json
 import os
@@ -53,6 +54,8 @@ def set_surrogate_key(key):
         rng = random.Random(key)
         mapping.write_text(json.dumps([rng.randint(0, config["scale_dimension"] - 1) for _ in range(128256)]))
         config["mapping_name"] = str(mapping)
+    elif "prime_P" in config:                                # SEMSTAMP: its key seeds the region partition
+        config["prime_P"] = random.Random(key).randrange(10**7, 10**8)
     else:
         sys.exit(f"{name}: no key in their config")
     path.write_text(json.dumps(config, indent=4))

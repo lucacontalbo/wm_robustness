@@ -1,7 +1,7 @@
 """B4 (Huang et al., NAACL 2025), black-box scrubbing, with the authors' attack code. Its proxy P_w of the
 watermarked distribution is trained with Gu et al.'s sampling-based watermark distillation (watermark-learnability,
-the code B4's checkpoint name refers to). Run with the `b4` environment, on KGW and Unigram (the watermarks B4
-attacks that we also use).
+the code B4's checkpoint name refers to). Run with the `b4` environment, on every watermarker: the method uses no
+watermark internals (the paper only attacks KGW and Unigram among ours; the others are added by decision).
 
 python external/b4.py train KGW     (1 GPU)   -> out/external/B4/work/KGW/gemma-2-2b-it-distilled
 python external/b4.py attack KGW    (1 GPU)   -> out/external/B4/attacked/KGW.jsonl
@@ -33,7 +33,6 @@ from types import SimpleNamespace
 from ext import REPOS, model_path, run, save, todo, train_rows, work_dir
 
 stage, name = sys.argv[1], sys.argv[2]
-assert name in {"KGW", "Unigram"}
 MODEL = "google/gemma-2-2b-it"
 N_TRAIN, BATCH, PROMPT_ID, EPSILON = 100_000, 16, 3, 1.0   # batch 16 (theirs 32): one GPU
 work = work_dir("B4", name)
@@ -43,7 +42,7 @@ if stage == "train":
     data = work / "train.json"
     if not data.exists():
         data.write_text("\n".join(json.dumps({"text": r["watermarked"]}) for r in train_rows(name, N_TRAIN)))
-    (work / "watermark_config.json").write_text(json.dumps({"type": name, "source": "MarkLLM config/" + name}))
+    (work / "watermark_config.json").write_text(json.dumps({"type": name, "source": "MarkLLM config/" + name}))  # only copied
     run([Path(sys.executable).parent / "torchrun", "--nproc_per_node=1", "--master_port=29511",
          "train_sampling_distill.py",
          "--model_name_or_path", model_path(MODEL), "--train_file", data,

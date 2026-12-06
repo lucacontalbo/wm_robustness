@@ -62,7 +62,31 @@ for method in exp_edit its_edit; do      # Adaptive's MarkLLM fork, as for our M
         conda run -n adaptive python watermark/$method/cython_files/setup.py build_ext --inplace --force
         mv levenshtein*.so watermark/$method/cython_files/; })
 done
-PSP=$REPOS/RLCracker/metrics/p_sp_utils/psp       # RLCracker's semantic reward (P-SP)
+ADA=$REPOS/Adaptive-MarkLLM            # SEMSTAMP is not in Adaptive's fork: add our (patched) MarkLLM SemStamp
+if ! grep -q "'SEMSTAMP'" "$ADA/watermark/auto_watermark.py"; then   # the checkout above undoes it on a re-run
+    rm -rf "$ADA/watermark/semstamp"
+    cp -r MarkLLM/watermark/semstamp "$ADA/watermark/"
+    cp MarkLLM/config/SEMSTAMP.json "$ADA/config/"
+    conda run -n adaptive --no-capture-output pip install -q --no-cache-dir nearpy   # SemStamp's LSH
+    python - "$ADA" <<'EOF'
+import re, sys
+from pathlib import Path
+ada, ours = Path(sys.argv[1]), Path("MarkLLM/watermark/base.py").read_text()
+# their base.py has no BaseConfig (newer MarkLLM): put ours next to SemStamp
+config = ours[ours.index("class BaseConfig"):ours.index("class BaseWatermark")]
+(ada / "watermark/semstamp/base_config.py").write_text(
+    "from utils.utils import load_config_file\nfrom utils.transformers_config import TransformersConfig\n\n\n" + config)
+semstamp = ada / "watermark/semstamp/semstamp.py"
+text = semstamp.read_text()
+assert "from ..base import BaseWatermark, BaseConfig" in text
+semstamp.write_text(text.replace("from ..base import BaseWatermark, BaseConfig",
+                                 "from ..base import BaseWatermark\nfrom .base_config import BaseConfig"))
+auto = ada / "watermark/auto_watermark.py"
+text = auto.read_text()
+auto.write_text(re.sub(r"(WATERMARK_MAPPING_NAMES\s*=\s*\{)", r"\1\n    'SEMSTAMP': 'watermark.semstamp.SemStamp',", text, count=1))
+EOF
+fi
+PSP=$REPOS/RLCracker/metrics/p_sp_utils/psp      # RLCracker's semantic reward (P-SP)
 if [ ! -f "$PSP/model.para.lc.100.pt" ]; then
     tmp=$(mktemp -d)
     wget -q -O "$tmp/psp.zip" http://www.cs.cmu.edu/~jwieting/paraphrase-at-scale-english.zip
