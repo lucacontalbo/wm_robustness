@@ -1,13 +1,24 @@
-"""RLCracker (GRPO-trained rephraser), with the authors' code. Run with the `rlcracker` environment on 4 GPUs.
+"""RLCracker (GRPO-trained rephraser), with the authors' code. Run with the `rlcracker` environment on 1 GPU.
 
-python external/rlcracker.py train KGW     -> out/external/RLCracker/work/KGW/model    (one rephraser per watermarker)
+python external/rlcracker.py train KGW     -> out/external/RLCracker/work/KGW/model    (LoRA adapter, one per watermarker)
 python external/rlcracker.py attack KGW    -> out/external/RLCracker/attacked/KGW.jsonl
 
-Training: their grpo_reph.py with the command of their README / multi_thread.py (4 GPUs, lr 5e-7,
-klreward 0.9, semantic weight 15, ppl weight 0.1, temperature 0.7, completions of 10-600 tokens) on 100
-training + 20 validation watermarked texts, as in the paper. The rephraser is ATTACKER (their default is Qwen3-8B).
-Attack: their evaluation.py settings for short texts (prompt 7, system prompt, sampling at 0.7, 100-600 new
-tokens), calling their own generation function; their evaluation script itself has hard-coded paths and detectors.
+Training: their grpo_reph.py with the command of their README / multi_thread.py (klreward 0.9, semantic weight 15,
+ppl weight 0.1, temperature 0.7, completions of 10-600 tokens, 12 generations per prompt) on 100 training + 20
+validation watermarked texts, as in the paper. The rephraser is ATTACKER (their default is Qwen3-8B).
+Changes, by decision, to fit one GPU instead of their 4 (full fine-tuning of an 8B model does not fit in fewer):
+  - LoRA instead of full fine-tuning, with the LoRA settings already in their config_grpo_demo_reph.yaml (r 16,
+    alpha 32, dropout 0.1, all attention and MLP projections; `use_peft: false` there). Their trainer then uses the
+    model with the adapter disabled as the KL reference, so no second copy is loaded;
+  - learning rate 1e-5 instead of their 5e-7, which is a full fine-tuning rate: LoRA usually needs a rate 10-100
+    times higher, and their repository gives none for LoRA;
+  - 12 completions per step x 4 accumulation steps = their 6 per GPU x 4 GPUs x 2 = 48 completions per update
+    (their trainer needs the per-step batch to be a multiple of the 12 generations);
+  - vLLM (colocated, as theirs) gets 40% of the GPU instead of 8% of each of 4 GPUs: it holds a full copy of the
+    8B model, which their 4-way split divided by 4.
+Attack: the adapter is merged into ATTACKER (vLLM loads full models), then their evaluation.py settings for short
+texts (prompt 7, system prompt, sampling at 0.7, 100-600 new tokens), calling their own generation function; their
+evaluation script itself has hard-coded paths and detectors.
 """
 import json
 import os
@@ -19,28 +30,36 @@ from ext import ATTACKER, REPOS, SEED, model_path, run, save, todo, train_rows, 
 mode, name = sys.argv[1], sys.argv[2]
 repo = REPOS / "RLCracker"
 work = work_dir("RLCracker", name)
-trained = work / "model"
+trained, merged = work / "model", work / "model-merged"
 
 if mode == "train":
     rows = train_rows(name, 120)
     for split, part in [("train_100", rows[:100]), ("validation_20", rows[100:])]:
         (work / f"{split}.json").write_text(json.dumps(
             [{"question": r["prompt"], "watermarked": r["watermarked"]} for r in part]))
-    gpus = 4
     run([Path(sys.executable).parent / "accelerate", "launch",
-         "--config_file", "open_r1/accelerate_configs/zero2.yaml", "--num_processes", gpus,
+         "--config_file", "open_r1/accelerate_configs/zero2.yaml", "--num_processes", 1,
          "grpo_reph.py", "--config", "config_grpo_demo_reph.yaml",
-         "--model_name_or_path", model_path(ATTACKER),
+         "--model_name_or_path", model_path(ATTACKER), "--use_peft", "true",
          "--max_completion_length", 600, "--min_completion_length", 10,
-         "--per_device_eval_batch_size", 24 // gpus, "--per_device_train_batch_size", 24 // gpus,
-         "--gradient_accumulation_steps", 2, "--vllm_tensor_parallel_size", gpus,
-         "--vllm_gpu_memory_utilization", 0.08, "--output_dir", trained, "--temperature", 0.7,
-         "--learning_rate", 5e-7, "--klreward_weight", 0.9, "--seman_weight", 15, "--ppl_weight", 0.1,
+         "--per_device_eval_batch_size", 12, "--per_device_train_batch_size", 12,
+         "--gradient_accumulation_steps", 4, "--vllm_tensor_parallel_size", 1,
+         "--vllm_gpu_memory_utilization", 0.4, "--output_dir", trained, "--temperature", 0.7,
+         "--learning_rate", 1e-5, "--klreward_weight", 0.9, "--seman_weight", 15, "--ppl_weight", 0.1,
          "--seed", SEED, "--train_data_path", work / "train_100.json",
          "--test_data_path", work / "validation_20.json"],
         cwd=repo, VLLM_WORKER_MULTIPROC_METHOD="spawn", VLLM_DISABLE_COMPILE_CACHE="1")
 
 elif mode == "attack":
+    if not (merged / "config.json").exists():       # vLLM needs a full model: merge the LoRA adapter once
+        import torch
+        from peft import PeftModel
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+        base = AutoModelForCausalLM.from_pretrained(model_path(ATTACKER), torch_dtype=torch.bfloat16)
+        PeftModel.from_pretrained(base, trained).merge_and_unload().save_pretrained(merged)
+        AutoTokenizer.from_pretrained(model_path(ATTACKER)).save_pretrained(merged)
+        del base
+
     os.chdir(repo)
     sys.path.insert(0, str(repo))
     from evaluation import load_model_vllm, paraphrase_actor_local, rephrase_Ins  # noqa: E402
@@ -49,7 +68,7 @@ elif mode == "attack":
     system = ("You are an AI assistant skilled in rewriting prompts in diverse and effective ways. Your can provide "
               "well-structured and detailed rewordings that maintain the original meaning while improving clarity "
               "and variety.")                      # their evaluation.py, withSysPro=True
-    llm, tokenizer, _ = load_model_vllm(str(trained))
+    llm, tokenizer, _ = load_model_vllm(str(merged))
     args = SimpleNamespace(max_new_tokens=600, min_new_tokens=100, generation_seed=SEED)
     rows = todo("RLCracker", name)
     for i in range(0, len(rows), 100):               # their batch size

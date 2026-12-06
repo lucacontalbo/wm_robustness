@@ -3,7 +3,9 @@
 python run_detect.py KGW            our attack:          out/attacked/KGW.jsonl
 python run_detect.py KGW SIRA       an external attack:  out/external/SIRA/attacked/KGW.jsonl
 
-External attacks write only the attacked text; the edit distance is computed here, in generator tokens.
+External attacks write only the attacked text; the edit distance is computed here, in generator tokens
+(Levenshtein: insertions, deletions and substitutions, as in our attack), and their budget from it, in reverse of our
+attack (which makes round(budget * n_tokens) edits): budget = edit_distance / n_tokens. It can exceed 1.
 """
 import json
 import sys
@@ -42,6 +44,7 @@ for record, after in tqdm(zip(records, scores), total=len(records)):
     if "edit_distance" not in record:                 # external attack
         old, new = ids(record["watermarked"]), ids(record["attacked"])
         record.update(n_tokens=len(old), n_tokens_attacked=len(new), edit_distance=edit_distance(old, new))
+        record["budget"] = record["edit_distance"] / record["n_tokens"]
     score_before = before[record["prompt_id"]]
     append_jsonl(path, {**record, "threshold": threshold,
                         "score_before": score_before, "detected_before": detected(score_before),

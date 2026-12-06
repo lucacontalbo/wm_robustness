@@ -62,15 +62,12 @@ submit slurm/job.sbatch "$(todo "$ALL" '[ -f out/summary/$N.csv ]')" 1 "$BASE" >
 for attack in DIPPER-20 DIPPER-40 DIPPER-60 SIRA BIRA; do ext $attack "$ALL" 1 "$BASE" > /dev/null; done
 ext TSAPA "$ALL" 1 "$BASE" > /dev/null
 ext SCTS "0 1" 1 "$BASE" > /dev/null
-ext Pang "0 1" 1 "$BASE" > /dev/null
-ext De-mark "0 3" 1 "$BASE" > /dev/null
-ext Smoothing "0 1 3 8" 1 "$BASE" > /dev/null
 ext WS "0 1" 1 "$(after "$BASE" "$TEXTS_BIG")" > /dev/null
 
 # 4. External attacks with training: each stage waits for the previous one
-TRAIN_BIG=$(submit slurm/external.sbatch "$(todo "0 1" "$(trained RLCracker config.json)")" 4 "$TEXTS_BIG" \
+TRAIN_BIG=$(submit slurm/external.sbatch "$(todo "0 1" "$(trained RLCracker adapter_config.json)")" 1 "$TEXTS_BIG" \
     RLCracker train)
-TRAIN_SMALL=$(submit slurm/external.sbatch "$(todo "2 3 4 7 8" "$(trained RLCracker config.json)")" 4 \
+TRAIN_SMALL=$(submit slurm/external.sbatch "$(todo "2 3 4 7 8" "$(trained RLCracker adapter_config.json)")" 1 \
     "$TEXTS_SMALL" RLCracker train)
 TRAIN=$(after "$TRAIN_BIG" "$TRAIN_SMALL")
 ext RLCracker "$ALL" 1 "$(after "$BASE" "$TRAIN")" > /dev/null

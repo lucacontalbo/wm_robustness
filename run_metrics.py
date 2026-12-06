@@ -60,11 +60,15 @@ def mean(values, f=np.mean):
 
 
 rows = []
-for setting, budget in dict.fromkeys((r["setting"], r.get("budget")) for r in records):
-    group = [r for r in records if r["setting"] == setting and r.get("budget") == budget]
+# our attack: one row per (setting, budget); an external attack: one row, whose budget (computed per text from the
+# edit distance in run_detect.py) is the mean over the texts
+key = (lambda r: (r["setting"], r["budget"])) if attack is None else (lambda r: (r["setting"], None))
+for setting, budget in dict.fromkeys(map(key, records)):
+    group = [r for r in records if key(r) == (setting, budget)]
     hit = [r for r in group if r["detected_before"]]
     rows.append({
-        "watermarker": name, "setting": setting, "budget": budget, "n": len(group),
+        "watermarker": name, "setting": setting,
+        "budget": budget if attack is None else mean([r["budget"] for r in group]), "n": len(group),
         "detected_before": mean([r["detected_before"] for r in group]),
         "asr": mean([not r["detected_after"] for r in hit]),
         "asr_scored_only": mean([not r["detected_after"] for r in hit if not r["unscored_after"]]),

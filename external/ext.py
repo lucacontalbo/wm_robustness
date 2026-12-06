@@ -39,6 +39,9 @@ def todo(attack, name):
 
 
 def save(attack, name, row, attacked, **info):
+    """Attack-specific fields (info) are kept, but may not overwrite the standard ones."""
+    clash = set(info) & set(KEEP + ["setting", "budget", "attacked", "n_tokens", "k", "edit_distance"])
+    assert not clash, f"attack-specific fields would overwrite standard ones: {clash}"
     append_jsonl(attacked_path(attack, name),
                  {**{k: row[k] for k in KEEP}, "setting": attack, "budget": None, "attacked": attacked, **info})
 

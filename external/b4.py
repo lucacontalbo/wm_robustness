@@ -71,7 +71,7 @@ elif stage == "attack":
     rows = todo("B4", name)
     outputs = bi_contrastive_paraphrase(args, [r["watermarked"] for r in rows])   # all texts; stops early on error
     for row, text in zip(rows, outputs):
-        save("B4", name, row, text.strip(), prompt_id=PROMPT_ID, closed_form=True, epsilon=EPSILON,
+        save("B4", name, row, text.strip(), b4_prompt_id=PROMPT_ID, closed_form=True, epsilon=EPSILON,
              proxy=str(distilled))
     if len(outputs) < len(rows):
         sys.exit(f"B4 stopped after {len(outputs)} of {len(rows)} texts (see the error above): run again")
