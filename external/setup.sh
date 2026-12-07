@@ -46,7 +46,10 @@ REPOS=$ROOT/external/repos
 make_env sira 3.9       -r "$REPOS/Self-information-Rewrite-Attack/requirements.txt" transformers==4.46.3 torch==2.5.1
 make_env bira 3.10      -r "$REPOS/Bias-Inversion-Rewriting-Attack/requirements.txt"       # fully pinned by the authors
 make_env tsapa 3.10     -r "$REPOS/TSAPA/requirements.txt" vllm==0.6.3.post1
-make_env rlcracker 3.11 -r "$REPOS/RLCracker/requirements.txt"                       # theirs pins vllm, trl, transformers
+# their requirements pin vllm 0.10.2, which needs transformers >= 4.55.2, and transformers 4.53.2: the smallest fix
+mkdir -p "$ROOT/.cache"
+grep -v "^transformers==" "$REPOS/RLCracker/requirements.txt" > "$ROOT/.cache/rlcracker_requirements.txt"
+make_env rlcracker 3.11 -r "$ROOT/.cache/rlcracker_requirements.txt" transformers==4.55.2
 conda run -n rlcracker pip install -q --no-cache-dir peft==0.16.0   # LoRA (EXTERNAL.md); also into an existing env
 make_env adaptive 3.11  -r "$REPOS/Adaptive-MarkLLM/requirements.txt" torch==2.5.1 transformers==4.46.3 \
                    trl==0.11.4 peft==0.13.2 accelerate==1.1.1

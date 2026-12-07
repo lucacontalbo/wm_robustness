@@ -195,6 +195,7 @@ Each departure from the authors' defaults or from the first plan, in the order i
 | 22 | Job dependencies | One job per watermarker, waiting only for that watermarker's jobs |
 | 23 | SEMSTAMP for SCTS, WS, B4 | Skipped for now (generation too slow); the code supports it |
 | 24 | Watermarkers run | KGW, SynthID, SIR only (one per family), all attacks on each; training texts kept at 100,000 (B4's smallest validated size). If SIR's texts are too slow, lower it for SIR only, as an untested choice |
+| 25 | RLCracker environment | Their requirements pin vllm 0.10.2 (needs transformers >= 4.55.2) and transformers 4.53.2, which cannot be installed together: transformers 4.55.2, the smallest version vllm accepts. vllm 0.10.2 also brings torch 2.8.0 (CUDA 12.8 build) |
 
 ## Not verified yet
 
