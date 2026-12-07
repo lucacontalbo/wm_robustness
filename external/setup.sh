@@ -7,6 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
 export HF_HOME=$ROOT/.cache/huggingface          # same cache as ../setup.sh and the SLURM jobs
+export HF_TOKEN_PATH=${HF_TOKEN_PATH:-$HOME/.cache/huggingface/token}   # where `hf auth login` saves it
 export NLTK_DATA=$ROOT/nltk_data
 export PIP_NO_CACHE_DIR=1 XDG_CACHE_HOME=$ROOT/.cache   # no pip cache, other caches in the project: $HOME is small
 export CONDA_PKGS_DIRS=$ROOT/.cache/conda_pkgs           # conda downloads too (default: ~/.conda/pkgs)
