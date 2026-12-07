@@ -196,6 +196,12 @@ Each departure from the authors' defaults or from the first plan, in the order i
 | 23 | SEMSTAMP for SCTS, WS, B4 | Skipped for now (generation too slow); the code supports it |
 | 24 | Watermarkers run | KGW, SynthID, SIR only (one per family), all attacks on each; training texts kept at 100,000 (B4's smallest validated size). If SIR's texts are too slow, lower it for SIR only, as an untested choice |
 | 25 | RLCracker environment | Their requirements pin vllm 0.10.2 (needs transformers >= 4.55.2) and transformers 4.53.2, which cannot be installed together: transformers 4.55.2, the smallest version vllm accepts. vllm 0.10.2 also brings torch 2.8.0 (CUDA 12.8 build) |
+| 26 | BIRA environment | `translate` added: their code imports it, their requirements do not list it |
+| 27 | TSAPA environment and wrapper | `transformers==4.46.3`, `sentence-transformers==3.3.1` (their requirements leave them open; the newest need torch >= 2.6, their vllm 0.6.3 installs torch 2.4). The wrapper tolerates the shared model links existing (three TSAPA jobs start together) |
+| 28 | WS environment | `mkl<2024.1`: conda's torch 2.1 fails to load with mkl 2024.1+ (`undefined symbol: iJIT_NotifyEvent`) |
+| 29 | RLCracker launcher | Their `ddp.yaml` instead of `zero2.yaml` (which needs DeepSpeed, not in their requirements): with one process ZeRO-2 shards nothing, so training is the same |
+| 30 | Adaptive offline | GPT-4's tiktoken file (loaded by their `oracle.py` at import, unused with the local judge) is downloaded by `external/setup.sh`; `TIKTOKEN_CACHE_DIR` points to it |
+| 31 | B4 environment | `datasets==2.21.0`: Gu's script passes `use_auth_token`, removed in datasets 3.x |
 
 ## Not verified yet
 

@@ -27,8 +27,10 @@ models = work_dir("TSAPA") / "models"
 models.mkdir(exist_ok=True)
 for model in [ATTACKER, "bert-base-uncased"]:
     link = models / model.split("/")[-1]
-    if not link.exists():
+    try:
         os.symlink(model_path(model), link)
+    except FileExistsError:                 # made earlier, or by another TSAPA job running at the same time
+        pass
 
 (work / "in" / "article_continuation").mkdir(parents=True, exist_ok=True)
 with open(work / "in" / "article_continuation" / f"watermarked_{name}_opt-1.3b.json", "w") as f:

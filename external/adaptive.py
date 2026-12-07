@@ -26,7 +26,9 @@ import random
 import sys
 from pathlib import Path
 
-from ext import ATTACKER, REPOS, SEED, run, save, todo, work_dir
+from ext import ATTACKER, REPOS, ROOT, SEED, run, save, todo, work_dir
+
+os.environ["TIKTOKEN_CACHE_DIR"] = str(ROOT / ".cache" / "tiktoken")   # their oracle.py loads GPT-4's tokenizer at import
 
 mode, name = sys.argv[1], sys.argv[2]
 repo = REPOS / "Adaptive-MarkLLM"

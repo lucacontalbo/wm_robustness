@@ -38,7 +38,7 @@ if mode == "train":
         (work / f"{split}.json").write_text(json.dumps(
             [{"question": r["prompt"], "watermarked": r["watermarked"]} for r in part]))
     run([Path(sys.executable).parent / "accelerate", "launch",
-         "--config_file", "open_r1/accelerate_configs/zero2.yaml", "--num_processes", 1,
+         "--config_file", "open_r1/accelerate_configs/ddp.yaml", "--num_processes", 1,   # their zero2.yaml: same on 1 GPU
          "grpo_reph.py", "--config", "config_grpo_demo_reph.yaml",
          "--model_name_or_path", model_path(ATTACKER), "--use_peft", "true",
          "--max_completion_length", 600, "--min_completion_length", 10,
