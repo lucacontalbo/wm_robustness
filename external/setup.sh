@@ -56,7 +56,7 @@ make_env adaptive 3.11  -r "$REPOS/Adaptive-MarkLLM/requirements.txt" torch==2.5
 make_env b4 3.11        torch==2.5.1 transformers==4.45.2 accelerate==1.0.1 datasets evaluate scikit-learn scipy \
                    jsonlines pandas sentencepiece protobuf
 conda env list | grep -q "^ws " || {              # their env.yaml (torch 2.1, conda), transformers of its time
-    conda env create -q -f "$REPOS/watermark-stealing/env.yaml"
+    CONDA_CHANNEL_PRIORITY=flexible conda env create -q -f "$REPOS/watermark-stealing/env.yaml"   # their file needs it
     conda run -n ws --no-capture-output pip install -q --no-cache-dir transformers==4.36.2
 }
 
