@@ -68,7 +68,9 @@ for method in exp_edit its_edit; do      # Adaptive's MarkLLM fork, as for our M
         mv levenshtein*.so watermark/$method/cython_files/; })
 done
 ADA=$REPOS/Adaptive-MarkLLM            # SEMSTAMP is not in Adaptive's fork: add our (patched) MarkLLM SemStamp
-if ! grep -q "'SEMSTAMP'" "$ADA/watermark/auto_watermark.py"; then   # the checkout above undoes it on a re-run
+if [ ! -d MarkLLM/watermark/semstamp ]; then
+    echo "MarkLLM/watermark/semstamp not found (run ../setup.sh first): Adaptive cannot run on SEMSTAMP"
+elif ! grep -q "'SEMSTAMP'" "$ADA/watermark/auto_watermark.py"; then   # the checkout above undoes it on a re-run
     rm -rf "$ADA/watermark/semstamp"
     cp -r MarkLLM/watermark/semstamp "$ADA/watermark/"
     cp MarkLLM/config/SEMSTAMP.json "$ADA/config/"
