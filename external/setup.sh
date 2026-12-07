@@ -12,6 +12,7 @@ export NLTK_DATA=$ROOT/nltk_data
 export PIP_NO_CACHE_DIR=1 XDG_CACHE_HOME=$ROOT/.cache   # no pip cache, other caches in the project: $HOME is small
 export CONDA_PKGS_DIRS=$ROOT/.cache/conda_pkgs           # conda downloads too (default: ~/.conda/pkgs)
 eval "$(conda shell.bash hook)"
+conda activate wm                                # its python runs the helper steps below
 
 # 1. The authors' repositories, at the commits the wrappers were written for
 mkdir -p external/repos
@@ -62,7 +63,7 @@ conda env list | grep -q "^ws " || {              # their env.yaml (torch 2.1, c
 }
 # Fixes found on the first runs (EXTERNAL.md, decisions 26-31); they also apply to environments that already exist
 conda run -n bira pip install -q --no-cache-dir translate          # imported by their code, not in their requirements
-conda run -n tsapa pip install -q --no-cache-dir transformers==4.46.3 sentence-transformers==3.3.1   # vllm 0.6.3's torch 2.4
+conda run -n tsapa pip install -q --no-cache-dir transformers==4.46.3 sentence-transformers==3.3.1 datasets==3.1.0   # vllm 0.6.3's torch 2.4
 CONDA_CHANNEL_PRIORITY=flexible conda install -y -q -n ws "mkl<2024.1"   # conda's torch 2.1 breaks with mkl 2024.1+
 conda run -n b4 pip install -q --no-cache-dir datasets==2.21.0     # Gu's script passes use_auth_token (removed in 3.x)
 TIKTOKEN_CACHE_DIR=$ROOT/.cache/tiktoken conda run -n adaptive python -c \
@@ -112,7 +113,6 @@ conda run -n b4 python -c "import evaluate; evaluate.load('accuracy')"   # Gu's 
 (umask 077 && conda run -n wm python -m nltk.downloader -q -d "$NLTK_DATA" punkt punkt_tab stopwords brown)
 
 # 4. Models, in the shared cache (the jobs run offline)
-conda activate wm
 for model in meta-llama/Llama-3.1-8B-Instruct google/gemma-2-2b-it kalpeshk2011/dipper-paraphraser-xxl facebook/opt-125m \
              bert-base-uncased distilroberta-base sentence-transformers/all-MiniLM-L6-v2 \
              perceptiveshawty/compositional-bert-large-uncased; do
