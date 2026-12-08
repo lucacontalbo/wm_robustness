@@ -35,6 +35,8 @@ config = yaml.safe_load(open(repo / "configs" / "scrubbing" / "llama7b" / f"dipp
 config["meta"].update(use_neptune=False, seed=123, out_root_dir=f"{work}/", result_dir=f"{work}/results")
 config["evaluator"]["skip"] = True
 config["gradio"]["skip"] = True
+querying = config["attacker"]["querying"]       # required by their config schema, missing from their files;
+querying["end_at_batch_num"] = -(-N_QUERIES // querying["batch_size"])   # unused: querying is skipped
 (work / "config.yaml").write_text(yaml.safe_dump(config))
 
 # their query files: <out_root>/ours/c4-kgw-<scheme>/<i // 1000>.jsonl, and the same under ours/base

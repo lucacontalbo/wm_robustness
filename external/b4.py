@@ -10,7 +10,7 @@ Models: gemma-2-2b-it as paraphraser P_f, as the original of P_w and as the stud
 attack.sh and released checkpoint (an exception to "Llama-3.1-8B-Instruct everywhere", by decision).
 
 train: Gu et al.'s train_sampling_distill.py with the arguments of their scripts/train/train_llama_sampling_distill.sh
-(batch 128: theirs is 8 x 4 GPUs x 4 accumulation, here 8 x 1 GPU x 16, with gradient checkpointing; lr 1e-5
+(batch 128: theirs is 8 x 4 GPUs x 4 accumulation, here 4 x 1 GPU x 32 (8 runs out of GPU memory), with gradient checkpointing; lr 1e-5
 cosine, 500 warmup steps, blocks of 256 tokens, grouped texts, bf16), which match B4's paper (App. C: batch 128,
 lr 1e-5 cosine, 500 warmup steps, 256 tokens), except
 the epochs: the paper's 5, keeping the epoch with the best validation loss (5% of the texts held out, Gu's default
@@ -47,7 +47,7 @@ if stage == "train":
          "train_sampling_distill.py",
          "--model_name_or_path", model_path(MODEL), "--train_file", data,
          "--watermark_config_file", work / "watermark_config.json",
-         "--per_device_train_batch_size", 8, "--gradient_accumulation_steps", 16, "--do_train",
+         "--per_device_train_batch_size", 4, "--gradient_accumulation_steps", 32, "--do_train",
          "--gradient_checkpointing", "True",
          "--logging_steps", 1, "--output_dir", distilled, "--learning_rate", "1e-5",
          "--lr_scheduler_type", "cosine", "--warmup_steps", 500, "--block_size", 256, "--num_train_epochs", 5,

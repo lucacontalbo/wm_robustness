@@ -10,7 +10,9 @@ import sys
 from types import SimpleNamespace
 
 import torch
-from ext import ATTACKER, REPOS, SEED, save, todo, work_dir
+from ext import ATTACKER, REPOS, ROOT, SEED, save, todo, work_dir
+
+os.environ["TIKTOKEN_CACHE_DIR"] = str(ROOT / ".cache" / "tiktoken")   # their oracle.py loads GPT-4's tokenizer at import
 
 name = sys.argv[1]
 repo = REPOS / "Bias-Inversion-Rewriting-Attack"

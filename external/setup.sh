@@ -65,9 +65,10 @@ conda env list | grep -q "^ws " || {              # their env.yaml (torch 2.1, c
 conda run -n bira pip install -q --no-cache-dir translate          # imported by their code, not in their requirements
 conda run -n tsapa pip install -q --no-cache-dir transformers==4.46.3 sentence-transformers==3.3.1 datasets==3.1.0   # vllm 0.6.3's torch 2.4
 CONDA_CHANNEL_PRIORITY=flexible conda install -y -q -n ws "mkl<2024.1"   # conda's torch 2.1 breaks with mkl 2024.1+
+conda run -n rlcracker pip install -q --no-cache-dir deepspeed==0.17.5   # imported by their trainer, even without DeepSpeed
 conda run -n b4 pip install -q --no-cache-dir datasets==2.21.0     # Gu's script passes use_auth_token (removed in 3.x)
-TIKTOKEN_CACHE_DIR=$ROOT/.cache/tiktoken conda run -n adaptive python -c \
-    "import tiktoken; tiktoken.get_encoding('cl100k_base')"     # Adaptive's code loads it at import; nodes are offline
+for env in adaptive bira; do TIKTOKEN_CACHE_DIR=$ROOT/.cache/tiktoken conda run -n $env python -c \
+    "import tiktoken; tiktoken.get_encoding('cl100k_base')"; done   # their code loads it at import; nodes are offline
 
 # 3. Compiled parts and data files the repositories expect
 for method in exp_edit its_edit; do      # Adaptive's MarkLLM fork, as for our MarkLLM in ../setup.sh

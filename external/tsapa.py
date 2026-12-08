@@ -1,5 +1,5 @@
 """TSAPA (genetic-algorithm paraphrasing), with the authors' ga_brief_v2.py unchanged. Run with the `tsapa`
-environment, on 1 GPU: with one GPU their script puts its BERT scorers next to vLLM, whose memory share is set to
+environment, on 1 GPU, through tsapa_locked.py (one vLLM call at a time, see there): with one GPU their script puts its BERT scorers next to vLLM, whose memory share is set to
 0.8 (their VLLM_GPU_UTIL setting, default 0.95) to leave room for them.
 
 python external/tsapa.py KGW      -> out/external/TSAPA/attacked/KGW.jsonl
@@ -11,6 +11,7 @@ import json
 import os
 import random
 import sys
+from pathlib import Path
 
 from ext import ATTACKER, REPOS, model_path, run, save, test_rows, todo, work_dir
 
@@ -40,7 +41,7 @@ out_dir = work / "out"
 for old in (out_dir / "article_continuation").glob("*.jsonl"):   # their script appends: start clean
     old.unlink()
 
-run([sys.executable, "ga_brief_v2.py", "--algorithm_name", name, "--watermark_model", "opt-1.3b",
+run([sys.executable, Path(__file__).parent / "tsapa_locked.py", "ga_brief_v2.py", "--algorithm_name", name, "--watermark_model", "opt-1.3b",
      "--attack_model", ATTACKER.split("/")[-1], "--generator_type", "vllm", "--k", len(rows),
      "--in_dir", f"{work}/in/", "--out_dir", f"{out_dir}/"],
     cwd=repo, MODEL_ROOT=f"{models}/", VLLM_TP="1", VLLM_GPU_UTIL="0.8")

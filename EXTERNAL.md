@@ -184,7 +184,7 @@ Each departure from the authors' defaults or from the first plan, in the order i
 | 11 | Training texts | 100,000 instead of 200,000 (B4; WS uses 30,000 of them) |
 | 12 | Adaptive data | A tenth: 30 prompts per surrogate key instead of 296, still 32 keys |
 | 13 | CPUs | 8 for every job |
-| 14 | GPUs | 1 per job, except Adaptive data (2): TSAPA (vLLM memory 0.8), B4 train (batch 8 × 16 accumulation, gradient checkpointing, no FSDP) and attack (batch 16), Adaptive train (4 accumulation steps) |
+| 14 | GPUs | 1 per job, except Adaptive data (2): TSAPA (vLLM memory 0.8), B4 train (batch 4 × 32 accumulation, see 33, gradient checkpointing, no FSDP) and attack (batch 16), Adaptive train (4 accumulation steps) |
 | 15 | RLCracker | LoRA (their config's settings) instead of full fine-tuning, lr 1e-5, 12 × 4 accumulation, vLLM 40%: 1 GPU instead of 4 |
 | 16 | B4 records | Its prompt number is saved as `b4_prompt_id` (it overwrote the text's `prompt_id`); `save()` now refuses attack-specific fields that would overwrite standard ones |
 | 17 | Budget of external attacks | Per text, budget = edit distance (Levenshtein over OPT tokens: insertions, deletions, substitutions) / n_tokens, the reverse of our attack's round(budget × n_tokens) edits; can exceed 1. The summary has one row per external attack, with the mean budget. Attack-specific fields are kept in the per-text records |
@@ -202,6 +202,12 @@ Each departure from the authors' defaults or from the first plan, in the order i
 | 29 | RLCracker launcher | Their `ddp.yaml` instead of `zero2.yaml` (which needs DeepSpeed, not in their requirements): with one process ZeRO-2 shards nothing, so training is the same |
 | 30 | Adaptive offline | GPT-4's tiktoken file (loaded by their `oracle.py` at import, unused with the local judge) is downloaded by `external/setup.sh`; `TIKTOKEN_CACHE_DIR` points to it |
 | 31 | B4 environment | `datasets==2.21.0`: Gu's script passes `use_auth_token`, removed in datasets 3.x |
+| 32 | Adaptive data | Their paraphraser starts a helper process that loads `adaptive.py` again: the data stage runs only in the main process (`__name__` check). After each surrogate key, its paraphraser process is stopped (`join`, the paraphrases are already saved) and its pipeline deleted, so the 32 keys do not pile up Llama copies on the GPU. Outputs unchanged |
+| 33 | B4 train memory | Batch 4 × 32 accumulation instead of 8 × 16 (out of GPU memory on 64 GB: full fine-tuning of gemma-2-2b, 256k vocabulary); effective batch still 128 |
+| 34 | RLCracker environment | `deepspeed==0.17.5`: their `GRPOTrainer_reph.py` imports it at the top, even with the DDP launcher |
+| 35 | WS config | Their scrubbing configs lack `attacker.querying.end_at_batch_num`, which their config schema requires; set to 30000/64 rounded up (469). Unused: querying is skipped |
+| 36 | BIRA offline | Same as 30: their `oracle.py` loads GPT-4's tiktoken file at import; `TIKTOKEN_CACHE_DIR` points to the cached file, also warmed for the bira env by `external/setup.sh` |
+| 37 | TSAPA concurrency | Their script calls one vLLM `LLM` from several threads at once (10 texts in parallel; the first paraphrases are outside their semaphore), which vLLM does not support (CUDA illegal memory access). `external/tsapa_locked.py` runs `ga_brief_v2.py` unchanged with a lock around `LLM.generate`: calls are queued, nothing else changes |
 
 ## Not verified yet
 

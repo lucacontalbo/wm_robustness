@@ -64,7 +64,9 @@ def set_surrogate_key(key):
     return str(path)
 
 
-if mode == "data":
+if __name__ != "__main__":     # a process started by their paraphraser (spawn) loads this file again: do nothing
+    pass
+elif mode == "data":
     import torch
     from evaluation.dataset import MarkMyWordsDataset
     from evaluation.examples import assess_overall as ao
@@ -79,9 +81,12 @@ if mode == "data":
                                           cot=False, max_new_tokens=ao.MAX_NEW_TOKENS, do_sample=False,
                                           top_p=None, temperature=None)}
 
+    servers = []                                              # paraphraser processes, stopped after each key
+
     def paraphrasers(_devices):
         model = ao.RobustnessPipelineFactory._create_paraphraser(ATTACKER, devices[0],
                                                                  num_return_sequences=ao.NUM_PARAPHRASES)
+        servers.append(model)
         return {f"Paraphrase({ATTACKER})": [model]}
 
     ao.RobustnessPipelineFactory._create_rating_metrics = staticmethod(rating_metrics)
@@ -109,6 +114,11 @@ if mode == "data":
         pipeline = factory.create_pipeline(dataset, "base_paraphrase", str(edited))
         pipeline.edit_expansion = len(pipeline.config.edit_sequences) * ao.NUM_PARAPHRASES
         pipeline.add_edits(str(generated), watermark_args(None, _load_tokenizer(ATTACKER)))
+        for server in servers:                               # its paraphrases are saved: free its GPU memory
+            server.join()
+            server.manager.shutdown()
+        servers.clear()
+        del pipeline
 
 elif mode == "train":
     sys.path.insert(0, str(repo / "scripts"))
