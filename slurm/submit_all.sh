@@ -36,7 +36,10 @@ submit() {  # submit <script> <indices> <gpus> <jobs to wait for> <script argume
     for i in $indices; do
         local dep=""
         for w in $wait; do [ "${w%%=*}" = "$i" ] && dep+=":${w#*=}"; done
+        local name="${*:-ours}"                  # e.g. "B4 train" -> job name B4-train-KGW
+        name="${name// /-}-${NAMES[$i]}"
         local cmd=(sbatch --parsable --array="$i" --gres=gpu:"$gpus" --cpus-per-task=8   # 8 CPUs for every job
+                   --job-name="$name"
                    ${dep:+--dependency=afterok$dep} "$script" "$@")
         echo "${cmd[*]}" >&2
         if [ $SUBMIT = 1 ]; then id=$("${cmd[@]}"); else id=DRYRUN$RANDOM; fi
