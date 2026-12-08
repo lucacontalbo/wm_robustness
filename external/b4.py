@@ -47,7 +47,7 @@ if stage == "train":
          "train_sampling_distill.py",
          "--model_name_or_path", model_path(MODEL), "--train_file", data,
          "--watermark_config_file", work / "watermark_config.json",
-         "--per_device_train_batch_size", 4, "--gradient_accumulation_steps", 32, "--do_train",
+         "--per_device_train_batch_size", 4, "--gradient_accumulation_steps", 32, "--per_device_eval_batch_size", 4, "--do_train",
          "--gradient_checkpointing", "True",
          "--logging_steps", 1, "--output_dir", distilled, "--learning_rate", "1e-5",
          "--lr_scheduler_type", "cosine", "--warmup_steps", 500, "--block_size", 256, "--num_train_epochs", 5,

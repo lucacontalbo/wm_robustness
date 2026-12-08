@@ -203,7 +203,7 @@ Each departure from the authors' defaults or from the first plan, in the order i
 | 30 | Adaptive offline | GPT-4's tiktoken file (loaded by their `oracle.py` at import, unused with the local judge) is downloaded by `external/setup.sh`; `TIKTOKEN_CACHE_DIR` points to it |
 | 31 | B4 environment | `datasets==2.21.0`: Gu's script passes `use_auth_token`, removed in datasets 3.x |
 | 32 | Adaptive data | Their paraphraser starts a helper process that loads `adaptive.py` again: the data stage runs only in the main process (`__name__` check). After each surrogate key, its paraphraser process is stopped (`join`, the paraphrases are already saved) and its pipeline deleted, so the 32 keys do not pile up Llama copies on the GPU. Outputs unchanged |
-| 33 | B4 train memory | Batch 4 × 32 accumulation instead of 8 × 16 (out of GPU memory on 64 GB: full fine-tuning of gemma-2-2b, 256k vocabulary); effective batch still 128 |
+| 33 | B4 train memory | Batch 4 × 32 accumulation instead of 8 × 16 (out of GPU memory on 64 GB: full fine-tuning of gemma-2-2b, 256k vocabulary); effective batch still 128; evaluation batch 4 too (only the speed of the validation loss changes) |
 | 34 | RLCracker environment | `deepspeed==0.17.5`: their `GRPOTrainer_reph.py` imports it at the top, even with the DDP launcher |
 | 35 | WS config | Their scrubbing configs lack `attacker.querying.end_at_batch_num`, which their config schema requires; set to 30000/64 rounded up (469). Unused: querying is skipped |
 | 36 | BIRA offline | Same as 30: their `oracle.py` loads GPT-4's tiktoken file at import; `TIKTOKEN_CACHE_DIR` points to the cached file, also warmed for the bira env by `external/setup.sh` |
