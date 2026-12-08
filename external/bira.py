@@ -10,7 +10,7 @@ import sys
 from types import SimpleNamespace
 
 import torch
-from ext import ATTACKER, REPOS, ROOT, SEED, save, todo, work_dir
+from ext import ATTACKER, REPOS, ROOT, SEED, model_path, save, todo, work_dir
 
 os.environ["TIKTOKEN_CACHE_DIR"] = str(ROOT / ".cache" / "tiktoken")   # their oracle.py loads GPT-4's tokenizer at import
 
@@ -20,10 +20,12 @@ os.chdir(repo)                 # their code imports and reads files relative to 
 sys.path.insert(0, str(repo))
 from attack_utils.attacks import ATTACK_REGISTRY  # noqa: E402
 
-# their config names the model 'meta-llama/Meta-Llama-3.1-8B-Instruct'; use the id we downloaded
+# their config names the model 'meta-llama/Meta-Llama-3.1-8B-Instruct'; use our download's local folder: with an id,
+# transformers 4.57.3 looks the model up online when loading the tokenizer, and the nodes are offline (EXTERNAL.md 41).
+# The folder path still contains "Llama-3.1" and "Instruct", which their code checks
 config = work_dir("BIRA") / "llama3.1-8b.yaml"
 config.write_text((repo / "model_config" / "llama3.1-8b.yaml").read_text()
-                  .replace("meta-llama/Meta-Llama-3.1-8B-Instruct", ATTACKER))
+                  .replace("meta-llama/Meta-Llama-3.1-8B-Instruct", model_path(ATTACKER)))
 
 args = SimpleNamespace(attack_algorithms="BIRA", backend="hf", model_cfg_path=str(config), use_sampling=True,
                        beta=-4.0, percentile=50, learning_rate=0.125, max_iter=20, max_new_tokens=1500,

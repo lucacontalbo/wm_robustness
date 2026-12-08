@@ -17,7 +17,11 @@ the epochs: the paper's 5, keeping the epoch with the best validation loss (5% o
 split). Data: N_TRAIN of our watermarked training texts (OPT-1.3B + our watermark, prompts disjoint from the test
 ones), text only, as in Gu's train files; N_TRAIN = 100,000, by decision: the paper uses 200,000 (Sec. 4.3.3) but
 reports that 100,000 is also enough (Table 3).
-A stopped run resumes from its last epoch.
+Two settings outside the method (EXTERNAL.md 38): the model config is a copy with use_cache false (transformers
+4.45 builds a float32 generation cache for Gemma-2 during the validation loss, which fails under bf16; the loss does
+not use a cache), and checkpoints keep only the weights (--save_only_model: 10.5 GB instead of 31 GB with Adam's
+state). A run takes about 9 h, so it is not resumed: if one stops, delete gemma-2-2b-it-distilled and run again.
+The checkpoint folders are deleted at the end; the best epoch is in gemma-2-2b-it-distilled itself.
 
 attack: their bi_contrastive_paraphrase, unchanged (10 beams, 300 new tokens; batch 16 instead of
 attack.sh's 32, for one GPU: beam search results do not depend on it), with the
@@ -26,6 +30,7 @@ uses 4) and the closed-form solution (Eq. 2; attack.sh uses a fixed coefficient)
 attack.sh's kl_threshold (the paper sweeps epsilon and gives no single default).
 """
 import json
+import shutil
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -43,18 +48,24 @@ if stage == "train":
     if not data.exists():
         data.write_text("\n".join(json.dumps({"text": r["watermarked"]}) for r in train_rows(name, N_TRAIN)))
     (work / "watermark_config.json").write_text(json.dumps({"type": name, "source": "MarkLLM config/" + name}))  # only copied
+    config = work / "gemma_config"               # gemma's config with use_cache false (see above)
+    config.mkdir(exist_ok=True)
+    (config / "config.json").write_text(json.dumps(
+        {**json.loads((Path(model_path(MODEL)) / "config.json").read_text()), "use_cache": False}))
     run([Path(sys.executable).parent / "torchrun", "--nproc_per_node=1", "--master_port=29511",
          "train_sampling_distill.py",
          "--model_name_or_path", model_path(MODEL), "--train_file", data,
-         "--watermark_config_file", work / "watermark_config.json",
+         "--watermark_config_file", work / "watermark_config.json", "--config_name", config,
          "--per_device_train_batch_size", 4, "--gradient_accumulation_steps", 32, "--per_device_eval_batch_size", 4, "--do_train",
          "--gradient_checkpointing", "True",
          "--logging_steps", 1, "--output_dir", distilled, "--learning_rate", "1e-5",
          "--lr_scheduler_type", "cosine", "--warmup_steps", 500, "--block_size", 256, "--num_train_epochs", 5,
-         "--do_eval", "--eval_strategy", "epoch", "--save_strategy", "epoch", "--save_total_limit", 1,
+         "--do_eval", "--eval_strategy", "epoch", "--save_strategy", "epoch", "--save_total_limit", 1, "--save_only_model", "True",
          "--load_best_model_at_end", "True", "--metric_for_best_model", "eval_loss", "--group_texts", "True",
          "--tf32", "True", "--bf16", "True", "--report_to", "none"],
         cwd=REPOS / "watermark-learnability")
+    for checkpoint in distilled.glob("checkpoint-*"):   # the final (best) model is saved in distilled itself
+        shutil.rmtree(checkpoint)
 
 elif stage == "attack":
     import os

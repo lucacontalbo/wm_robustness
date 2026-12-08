@@ -67,6 +67,10 @@ conda run -n tsapa pip install -q --no-cache-dir transformers==4.46.3 sentence-t
 CONDA_CHANNEL_PRIORITY=flexible conda install -y -q -n ws "mkl<2024.1"   # conda's torch 2.1 breaks with mkl 2024.1+
 conda run -n rlcracker pip install -q --no-cache-dir deepspeed==0.17.5   # imported by their trainer, even without DeepSpeed
 conda run -n b4 pip install -q --no-cache-dir datasets==2.21.0     # Gu's script passes use_auth_token (removed in 3.x)
+conda run -n adaptive pip install -q --no-cache-dir rich               # imported by trl 0.11, not installed (EXTERNAL.md 39)
+# deepspeed runs `$CUDA_HOME/bin/nvcc -V` at import; the compute nodes have no nvcc. rlcracker.py sets CUDA_HOME to the env
+conda list -n rlcracker | grep -q "^cuda-nvcc " || CONDA_CHANNEL_PRIORITY=flexible conda install -y -q -n rlcracker -c nvidia cuda-nvcc=12.8
+conda run -n rlcracker nvcc -V > /dev/null
 for env in adaptive bira; do TIKTOKEN_CACHE_DIR=$ROOT/.cache/tiktoken conda run -n $env python -c \
     "import tiktoken; tiktoken.get_encoding('cl100k_base')"; done   # their code loads it at import; nodes are offline
 

@@ -32,7 +32,9 @@ repo = REPOS / "RLCracker"
 work = work_dir("RLCracker", name)
 trained, merged = work / "model", work / "model-merged"
 
-if mode == "train":
+if __name__ != "__main__":     # vLLM's engine process (spawn) loads this file again: do nothing (EXTERNAL.md 40)
+    pass
+elif mode == "train":
     rows = train_rows(name, 120)
     for split, part in [("train_100", rows[:100]), ("validation_20", rows[100:])]:
         (work / f"{split}.json").write_text(json.dumps(
@@ -48,7 +50,8 @@ if mode == "train":
          "--learning_rate", 1e-5, "--klreward_weight", 0.9, "--seman_weight", 15, "--ppl_weight", 0.1,
          "--seed", SEED, "--train_data_path", work / "train_100.json",
          "--test_data_path", work / "validation_20.json"],
-        cwd=repo, VLLM_WORKER_MULTIPROC_METHOD="spawn", VLLM_DISABLE_COMPILE_CACHE="1")
+        cwd=repo, VLLM_WORKER_MULTIPROC_METHOD="spawn", VLLM_DISABLE_COMPILE_CACHE="1",
+        CUDA_HOME=str(Path(sys.executable).parent.parent))   # conda's nvcc: deepspeed runs `nvcc -V` at import
 
 elif mode == "attack":
     if not (merged / "config.json").exists():       # vLLM needs a full model: merge the LoRA adapter once
