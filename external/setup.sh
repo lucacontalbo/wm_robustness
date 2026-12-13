@@ -53,7 +53,7 @@ mkdir -p "$ROOT/.cache"
 grep -v "^transformers==" "$REPOS/RLCracker/requirements.txt" > "$ROOT/.cache/rlcracker_requirements.txt"
 make_env rlcracker 3.11 -r "$ROOT/.cache/rlcracker_requirements.txt" transformers==4.55.2
 conda run -n rlcracker pip install -q --no-cache-dir peft==0.16.0   # LoRA (EXTERNAL.md); also into an existing env
-make_env adaptive 3.11  -r "$REPOS/Adaptive-MarkLLM/requirements.txt" torch==2.5.1 transformers==4.46.3 \
+make_env adaptive 3.11  -r "$REPOS/Adaptive-MarkLLM/requirements.txt" torch==2.5.1 transformers==4.45.2 \
                    trl==0.11.4 peft==0.13.2 accelerate==1.1.1
 make_env b4 3.11        torch==2.5.1 transformers==4.45.2 accelerate==1.0.1 datasets evaluate scikit-learn scipy \
                    jsonlines pandas sentencepiece protobuf
@@ -68,6 +68,7 @@ CONDA_CHANNEL_PRIORITY=flexible conda install -y -q -n ws "mkl<2024.1"   # conda
 conda run -n rlcracker pip install -q --no-cache-dir deepspeed==0.17.5   # imported by their trainer, even without DeepSpeed
 conda run -n b4 pip install -q --no-cache-dir datasets==2.21.0     # Gu's script passes use_auth_token (removed in 3.x)
 conda run -n adaptive pip install -q --no-cache-dir rich               # imported by trl 0.11, not installed (EXTERNAL.md 39)
+conda run -n adaptive pip install -q --no-cache-dir transformers==4.45.2   # trl 0.11 clashes with 4.46 (EXTERNAL.md 46)
 # deepspeed runs `$CUDA_HOME/bin/nvcc -V` at import; the compute nodes have no nvcc. rlcracker.py sets CUDA_HOME to the env
 conda list -n rlcracker | grep -q "^cuda-nvcc " || CONDA_CHANNEL_PRIORITY=flexible conda install -y -q -n rlcracker -c nvidia cuda-nvcc=12.8
 conda run -n rlcracker nvcc -V > /dev/null
