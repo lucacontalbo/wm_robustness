@@ -1,6 +1,6 @@
 """Runs TSAPA's script (first argument) from its repository, with their vLLM calls batched together, three engine and
 concurrency settings raised, and their line 614 fixed. Prompts, sampling parameters and the algorithm are unchanged
-(EXTERNAL.md 37, 42, 43).
+(EXTERNAL.md 37, 42, 43, 51).
 
 1. Batched calls. Their asyncio pipeline attacks several texts at once and calls the same vllm.LLM from several
    threads (run_in_executor). vLLM's LLM class does not support concurrent calls (on the GPU: "CUDA error: an illegal
@@ -12,6 +12,9 @@ concurrency settings raised, and their line 614 fixed. Prompts, sampling paramet
    - texts attacked at once: 10 -> TEXTS (their pipeline gathers them, then writes them in order).
 3. Their line 614 awaits the vLLM generator's paraphrase_batch, a plain function returning a list (TypeError when the
    "catastrophe" step runs). Replaced by the form of their own line 533 for that generator: run it in an executor.
+4. Their BERT scoring (batch_calculate_pll) runs in executor threads, one per text chunk: with 50 texts at once, many
+   ran on the GPU together and ran out of the memory vLLM leaves. Here one runs at a time (same function and
+   arguments, EXTERNAL.md 51).
 """
 import os
 import sys
@@ -24,6 +27,12 @@ TEXTS = 50                                  # texts attacked at once (tsapa.py g
 
 generate = vllm.LLM.generate
 pending, pending_lock, run_lock = [], threading.Lock(), threading.Lock()
+pll_lock = threading.Lock()
+
+
+def one_at_a_time(function, *args):        # 4. their scoring, one call at a time
+    with pll_lock:
+        return function(*args)
 
 
 def batched_generate(self, prompts, sampling_params=None, **kwargs):
@@ -56,11 +65,14 @@ for old, new in [
         ("batch = samples[i:i+10]", f"batch = samples[i:i+{TEXTS}]"),
         ("await self.gen.paraphrase_batch(pop[len(pop)//2:], self.prompts['catastrophe_prompt'])",
          "await asyncio.get_running_loop().run_in_executor(None, self.gen.paraphrase_batch, "
-         "pop[len(pop)//2:], self.prompts['catastrophe_prompt'])")]:
+         "pop[len(pop)//2:], self.prompts['catastrophe_prompt'])"),
+        ("run_in_executor(None, batch_calculate_pll, cleaned_candidates)",
+         "run_in_executor(None, one_at_a_time, batch_calculate_pll, cleaned_candidates)")]:
     assert source.count(old) == 1, f"TSAPA's script changed: {old!r} not found once"
     source = source.replace(old, new)
 
 main = types.ModuleType("__main__")          # run as the main module, as runpy.run_path does
 main.__file__ = os.path.abspath(sys.argv[0])
+main.one_at_a_time = one_at_a_time
 sys.modules["__main__"] = main
 exec(compile(source, main.__file__, "exec"), main.__dict__)

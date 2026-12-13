@@ -223,6 +223,7 @@ Each departure from the authors' defaults or from the first plan, in the order i
 | 48 | RLCracker train memory | vLLM's share of the GPU 0.4 -> 0.3 and `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`. KGW ran out of GPU memory at step 134 of 1,000 (backward pass, 3.44 GB more needed, 3.9 GB lost to fragmentation), as completions grew longer (170 -> 255 tokens on average). Memory settings only: same batch (12 x 4), same outputs; vLLM keeps a smaller cache (slower generation). If still out of memory: 6 x 8 instead of 12 x 4 (not done) |
 | 49 | RLCracker final evaluation | `--do_eval false`. Their config has `do_eval` true with `eval_strategy` no, so the trainer gets no validation set and `trainer.evaluate()` fails after the model is saved (SynthID: `ValueError: Trainer: evaluation requires an eval_dataset`), which blocks the attack job (afterok). That evaluation only reports metrics. The paper uses no validation set (100 training texts; no checkpoint selection or early stopping): the model at the end of training is used, as here. Docstring also corrected: the paper's learning rates are 1e-6 (2e-7 for Qwen3-4B), their config's 5e-7 |
 | 50 | SCTS on SIR speed | SIR's bias is stored per context sentence and reused within each SCT query call (`external/scts.py` only; MarkLLM unchanged). SIR's logits processor runs BERT-large on each sequence's context at every generated token, but the context (text up to the last complete 10-word chunk) changes only every ~13 tokens: one batch of 32 texts took ~20 h, and the job timed out after 32 of 468. Same bias, same outputs; roughly 10x fewer BERT passes (not measured). The cache is emptied at each call |
+| 51 | TSAPA memory | With 50 texts at once (43), their BERT scoring (`batch_calculate_pll`, in executor threads) ran many times at once on the GPU next to vLLM (0.8) and ran out of memory at the first scoring (SynthID, SIR). `tsapa_locked.py` runs it one call at a time (same function, arguments and batch size of 8), plus `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`. Scores unchanged; scoring is small next to generation (estimated a few % slower, not measured) |
 
 ## Not verified yet
 
@@ -239,6 +240,7 @@ Each departure from the authors' defaults or from the first plan, in the order i
 - B4's attack loads Gemma in fp16 (their choice), which can overflow; their code then stops early, and the wrapper
   exits with an error after saving what it has (the next run continues).
 - TSAPA speed after 43 (batched calls) has not been measured; the first run took more than 35 minutes per 10 texts.
+- TSAPA memory with the scoring lock (51) has not been tested.
 - WS and B4 need 100,000 training texts per watermarker first (batches of 32; never timed). SIR, whose processor
   embeds the context at every step, is likely the slowest.
 - The SEMSTAMP port into Adaptive's fork has only been checked to apply and parse, not run.

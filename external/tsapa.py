@@ -44,7 +44,8 @@ while rows_todo := todo("TSAPA", name)[:CHUNK]:     # one run of their script pe
     run([sys.executable, Path(__file__).parent / "tsapa_locked.py", "ga_brief_v2.py", "--algorithm_name", name,
          "--watermark_model", "opt-1.3b", "--attack_model", ATTACKER.split("/")[-1], "--generator_type", "vllm",
          "--k", len(rows_todo), "--in_dir", f"{work}/in/", "--out_dir", f"{out_dir}/"],
-        cwd=repo, MODEL_ROOT=f"{models}/", VLLM_TP="1", VLLM_GPU_UTIL="0.8")
+        cwd=repo, MODEL_ROOT=f"{models}/", VLLM_TP="1", VLLM_GPU_UTIL="0.8",
+        PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True")   # with the scoring lock (EXTERNAL.md 51)
 
     # their script shuffles the texts with random.sample after seeding with 2025: same order here
     random.seed(2025)
