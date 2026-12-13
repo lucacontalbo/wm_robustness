@@ -35,7 +35,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-from ext import REPOS, model_path, run, save, todo, train_rows, work_dir
+from ext import REPOS, ROOT, model_path, run, save, todo, train_rows, work_dir
 
 stage, name = sys.argv[1], sys.argv[2]
 MODEL = "google/gemma-2-2b-it"
@@ -73,6 +73,7 @@ elif stage == "attack":
     sys.path.insert(0, str(repo))
     os.chdir(repo)                      # their processor writes debug tensors to .runtime/ on failure
     os.makedirs(".runtime", exist_ok=True)
+    sys.path = [p for p in sys.path if p != str(ROOT)]   # our attack.py would shadow their attack/ folder (EXTERNAL.md 47)
     from attack.contra import bi_contrastive_paraphrase  # noqa: E402
 
     args = SimpleNamespace(debug=False, paraphrase_model=model_path(MODEL), amateur_model=str(distilled),
