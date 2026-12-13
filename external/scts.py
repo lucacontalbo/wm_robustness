@@ -26,6 +26,9 @@ Choices the paper leaves open (it used instruction-tuned models; OPT-1.3B is a b
   - the masked LM sees only the watermarked text, not the C4 prompt; KGW starts at the second token (the first has
     its context in the prompt and our detector does not score it; in general, token h).
 The SCT queries of BATCH texts are generated together; at temperature 0 this does not change the results.
+SIR only: its logits processor runs BERT-large on each sequence's context at every generated token, although the
+context (the text up to the last complete 10-word chunk) changes only every ~13 tokens. Its bias is stored per
+context sentence and reused within a query call (emptied at each call): same outputs, fewer passes (EXTERNAL.md 50).
 """
 import random
 import sys
@@ -49,6 +52,16 @@ mlm_tok = AutoTokenizer.from_pretrained(MLM)
 mlm = AutoModelForMaskedLM.from_pretrained(MLM).to(DEVICE).eval()
 processors = None if name == "SEMSTAMP" else LogitsProcessorList([wm.wm.logits_processor])
 START, STEP_AFTER_SUCCESS = H, H + 1
+bias_cache = {}                    # SIR: bias per context sentence, within one query call (see above)
+if name == "SIR":
+    utils, sir_bias = wm.wm.utils, wm.wm.utils.get_bias
+
+    def cached_bias(input_ids):
+        context = utils._get_context_sentence(input_ids)      # what get_bias depends on
+        if context not in bias_cache:
+            bias_cache[context] = sir_bias(input_ids)
+        return bias_cache[context]
+    utils.get_bias = cached_bias
 
 
 def candidates(states):
@@ -102,6 +115,7 @@ def query(prompts):
     if name == "SEMSTAMP":                                   # its own generation, which samples
         return [wm.ids(wm.generate(prompt, SEED + i)) for i, prompt in enumerate(prompts)]
     wm.reset_state()                                         # SynthID state, DIP/Unbiased context history
+    bias_cache.clear()
     tok.padding_side = "left"
     enc = tok(prompts, return_tensors="pt", padding=True).to(DEVICE)
     out = model.generate(**enc, logits_processor=processors, do_sample=False, max_new_tokens=SCT_NEW_TOKENS,
