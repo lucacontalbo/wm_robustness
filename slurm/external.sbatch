@@ -6,6 +6,9 @@
 #   sbatch --array=0,1 --gres=gpu:4 slurm/external.sbatch B4 train     # stages: see EXTERNAL.md
 #   sbatch --array=0,1 slurm/external.sbatch train-texts 100000        # training texts (run_generate_train.py)
 #   sbatch --array=0-8 slurm/external.sbatch base                      # watermarked texts + thresholds only
+#   sbatch --array=0 slurm/external.sbatch WS-B0 base                  # WS (B0, D0): base responses; then WS-B0
+#   sbatch --array=0 slurm/external.sbatch scores mip                  # an informed retriever's scores (informed/);
+#                                                                      # then slurm/job.sbatch mip. ws: also conditional-frequency
 # Usually all of this is submitted by slurm/submit_all.sh.
 # GPUs per job (--gres=gpu:N): Adaptive data 2, all others 1.
 #SBATCH --account=IscrC_VEC-ATCK
@@ -45,10 +48,15 @@ case $ATTACK in
     BIRA)                   ENV=bira;      CMD=(external/bira.py "$NAME") ;;
     TSAPA)                  ENV=tsapa;     CMD=(external/tsapa.py "$NAME") ;;
     WS)                     ENV=ws;        CMD=(external/ws.py "$NAME") ;;
+    WS-B0)  if [ "$STAGE" = base ]; then   # base responses by the attacker's model (wm env), then the attack
+                            ENV=wm;        CMD=(external/ws_base.py "$NAME")
+            else            ENV=ws;        CMD=(external/ws.py "$NAME" B0); fi ;;
     RLCracker)              ENV=rlcracker; CMD=(external/rlcracker.py "$STAGE" "$NAME") ;;
     Adaptive)               ENV=adaptive;  CMD=(external/adaptive.py "$STAGE" "$NAME") ;;
     B4)                     ENV=b4;        CMD=(external/b4.py "$STAGE" "$NAME") ;;
     train-texts)            ENV=wm;        CMD=(run_generate_train.py "$NAME" "$STAGE") ;;
+    scores)  [ "$STAGE" = ws ] && ENV=ws || ENV=wm;   CMD=("informed/${STAGE}_retriever.py" "$NAME") ;;
+    substitutes) [ "$STAGE" = ws ] && ENV=ws || ENV=wm;   CMD=("informed/${STAGE}_chooser.py" "$NAME") ;;
     base)                   ENV=wm;        CMD=(run_generate.py "$NAME") ;;   # + calibration, below
     *) echo "unknown attack $ATTACK"; exit 1 ;;
 esac

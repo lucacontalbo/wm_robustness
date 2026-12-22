@@ -1,5 +1,6 @@
 """Settings and small helpers shared by all steps."""
 import json
+import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -18,10 +19,38 @@ SIMILARITY_MODEL = "sentence-transformers/all-mpnet-base-v2"
 PERPLEXITY_MODEL = "mistralai/Mistral-7B-v0.1"
 ATTACKER = "meta-llama/Llama-3.1-8B-Instruct"   # the LLM of every external attack (ours uses TOKEN_CHOOSER)
 
+# Number of previous tokens a token's watermark depends on. Semantic methods (SIR, SEMSTAMP)
+# are 0 by choice: we always take the most watermarked tokens, even if already affected.
+CONTEXT = {"KGW": 1, "DIP": 5, "Unbiased": 5, "SynthID": 4,
+           "Unigram": 0, "EXPEdit": 0, "ITSEdit": 0, "SIR": 0, "SEMSTAMP": 0}
+
+# Retrievers rank the tokens to edit; outputs in out/retrievers/<name>/. The blind ones (retrievers.py) know nothing of
+# the watermark; the informed ones (informed/) learn it from its outputs, and write their scores first
+INFORMED = ["scts", "mip", "ws", "conditional-frequency", "b4"]
+RETRIEVERS = ["random", "self-information", "pll", "entropy-roberta", "entropy-llama", "pos"] + INFORMED
+# Token choosers compared with LLaDA (TOKEN_CHOOSER), substitution only, after any retriever: run_attack.py KGW
+# <retriever>+<chooser>; outputs in out/choosers/<chooser>/<retriever>/. The first three are in choosers.py; the
+# others' substitutes are computed first, once per watermarker (informed/*_chooser.py), in <chooser>/substitutes/
+CHOOSERS = ["random", "synonym", "typo", "mip-greedy", "mip-gumbel", "scts", "b4", "ws"]
+SELF_INFORMATION_MODEL = ATTACKER            # SIRA / BIRA: a causal LM of the attacker; also entropy-llama's
+PLL_MODEL = "FacebookAI/roberta-large"       # TSAPA's MLM (their Fig. 5); also entropy-roberta's
+
 N_HUMAN = 1000        # human texts used to calibrate the thresholds
 N_WATERMARKED = 500   # watermarked texts to attack, per watermarker
 LENGTH = 200          # text length in generator tokens
 SEED = 0
+
+
+def attack_dir(attack=None):
+    """Output folder of an attack: ours with the watermark evidence (None), a retriever, <retriever>+<chooser>, or an
+    external attack."""
+    if attack is None:
+        return OUT
+    if "+" in attack:
+        retriever, chooser = attack.split("+")
+        assert retriever in RETRIEVERS + ["evidence"] and chooser in CHOOSERS, attack
+        return OUT / "choosers" / chooser / retriever
+    return OUT / "retrievers" / attack if attack in RETRIEVERS else EXTERNAL / attack
 
 
 def read_jsonl(path):
@@ -48,3 +77,10 @@ def load_prompts(tokenizer):
         if len(prompts) == N_HUMAN:
             break
     return prompts
+
+
+def spread(spans, values, offsets):
+    """Score of each generator token (offsets: its (start, end) characters): the highest value among the spans
+    (another tokenizer's tokens or words, with their values) that overlap it, -inf if none."""
+    return [max((v for (s, e), v in zip(spans, values) if s < end and start < e), default=-math.inf)
+            for start, end in offsets]

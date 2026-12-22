@@ -12,7 +12,7 @@ import numpy as np
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, LogitsProcessorList
 
-from common import GENERATOR, MARKLLM, WATERMARKS
+from common import CONTEXT, GENERATOR, MARKLLM, WATERMARKS  # noqa: F401 (CONTEXT: re-exported)
 
 # MarkLLM uses paths relative to its own folder, so we import it from there.
 sys.path.insert(0, str(MARKLLM))
@@ -30,11 +30,6 @@ P_VALUE_METHODS = {"Unbiased", "EXPEdit", "ITSEdit"}   # score = -p
 # Evidence of an unwatermarked token (on average).
 NEUTRAL = {"KGW": 0.5, "Unigram": 0.5, "DIP": 0.5, "SEMSTAMP": 0.5, "SIR": 0.0,
            "Unbiased": 0.0, "SynthID": 0.5, "EXPEdit": 1.0, "ITSEdit": -1 / 3}
-
-# Number of previous tokens a token's watermark depends on. Semantic methods (SIR, SEMSTAMP)
-# are 0 by choice: we always take the most watermarked tokens, even if already affected.
-CONTEXT = {"KGW": 1, "DIP": 5, "Unbiased": 5, "SynthID": 4,
-           "Unigram": 0, "EXPEdit": 0, "ITSEdit": 0, "SIR": 0, "SEMSTAMP": 0}
 
 
 def load_tokenizer():

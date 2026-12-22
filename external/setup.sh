@@ -32,6 +32,9 @@ clone watermark_smoothing             changhongyan123/watermark_smoothing       
 clone LLM-Watermark-Attacks           Qi-Pang/LLM-Watermark-Attacks                b89d8a97095cb5978518627bb565bec38d22f39f
 clone B4-watermark-attack             skpig/B4-watermark-attack                    b720fffdcdaed625d943e82477d544e9544c38aa
 clone watermark-learnability          chenchenygu/watermark-learnability           f84f70f9fc30eba5e39bf1889376d61de5f2ee59
+clone mip_watermark_stealing          plll4zzx/mip_watermark_stealing              1f43c9f8496eebde20eef0e1c7c327aa04e81958   # informed/mip_retriever.py
+[ -f external/repos/glove-twitter-25.gz ] || curl -fL -o external/repos/glove-twitter-25.gz \
+    https://github.com/RaRe-Technologies/gensim-data/releases/download/glove-twitter-25/glove-twitter-25.gz   # informed/mip_chooser.py
 
 # 2. One conda environment per repository, with its own requirements. DIPPER, SCTS, De-mark, Smoothing and Pang
 #    run in our `wm` environment. Versions are pinned where the repository leaves them open and newer releases

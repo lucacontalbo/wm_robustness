@@ -4,6 +4,8 @@
 # Submit from the project folder, where logs/ must exist (SLURM does not create it):
 #   mkdir -p logs && sbatch --array=0-4,7-8 slurm/job.sbatch
 #   sbatch --array=5-6 --cpus-per-task=32 slurm/job.sbatch    # EXPEdit, ITSEdit: their detection uses all cores
+# With a retriever of common.RETRIEVERS (outputs in out/retrievers/<retriever>/; needs the watermarked texts):
+#   sbatch --array=0,4,8 --job-name=pll slurm/job.sbatch pll
 #SBATCH --account=IscrC_VEC-ATCK
 #SBATCH --partition=boost_usr_prod
 #SBATCH --time=24:00:00
@@ -29,12 +31,13 @@ export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 TOKENIZERS_PARALLELISM=false PYTH
 
 NAMES=(KGW Unigram Unbiased DIP SynthID EXPEdit ITSEdit SEMSTAMP SIR)
 NAME=${NAMES[$SLURM_ARRAY_TASK_ID]}
+RETRIEVER=${1:-}                         # empty: ranking by watermark evidence
 
 nvidia-smi -L
 "$python" -c "import torch; assert torch.cuda.is_available(), 'PyTorch cannot use the GPU'"   # else it would run on CPU
 
 "$python" run_generate.py "$NAME"
 [ -f "out/thresholds/$NAME.json" ] || "$python" run_calibrate.py "$NAME"
-"$python" run_attack.py "$NAME"
-"$python" run_detect.py "$NAME"
-"$python" run_metrics.py "$NAME"
+"$python" run_attack.py "$NAME" $RETRIEVER
+"$python" run_detect.py "$NAME" $RETRIEVER
+"$python" run_metrics.py "$NAME" $RETRIEVER

@@ -21,7 +21,9 @@ def test_rows(name):
 
 
 def train_rows(name, n):
-    """Watermarked training texts (run_generate_train.py); their prompts are not test prompts."""
+    """The first n watermarked training texts (run_generate_train.py); their prompts are not test prompts.
+    SEMSTAMP: at most 10,000, its generation being too slow for more (EXTERNAL.md 53)."""
+    n = min(n, 10_000) if name == "SEMSTAMP" else n
     rows = read_jsonl(OUT / "train" / f"{name}.jsonl")
     if len(rows) < n:
         sys.exit(f"{name}: {len(rows)} training texts, {n} needed: run run_generate_train.py {name} {n}")

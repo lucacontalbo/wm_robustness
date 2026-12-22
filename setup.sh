@@ -18,11 +18,13 @@ cd ..
 # 2. Models (cached in the project folder, as in slurm/job.sbatch; jobs then run offline)
 export HF_HOME=$PWD/.cache/huggingface
 export NLTK_DATA=$PWD/nltk_data   # private folder: NLTK refuses group-writable ones
-(umask 077 && python -m nltk.downloader -d "$NLTK_DATA" punkt_tab)
+(umask 077 && python -m nltk.downloader -d "$NLTK_DATA" punkt_tab stopwords averaged_perceptron_tagger \
+    averaged_perceptron_tagger_eng wordnet)   # retrievers.py (entropy, pos; older and newer names), choosers.py
 huggingface-cli download Generative-Watermark-Toolkits/MarkLLM-sir --local-dir MarkLLM/watermark/sir/model
 huggingface-cli download perceptiveshawty/compositional-bert-large-uncased \
     --local-dir MarkLLM/watermark/sir/model/compositional-bert-large-uncased
 for model in facebook/opt-1.3b GSAI-ML/LLaDA-8B-Instruct AbeHou/SemStamp-c4-sbert \
-             sentence-transformers/all-mpnet-base-v2 mistralai/Mistral-7B-v0.1; do
-    huggingface-cli download "$model" --exclude "*.msgpack" "*.h5" "*.ot" "*.onnx"
+             sentence-transformers/all-mpnet-base-v2 mistralai/Mistral-7B-v0.1 \
+             meta-llama/Llama-3.1-8B-Instruct FacebookAI/roberta-large; do   # last 2: retrievers.py
+    huggingface-cli download "$model" --exclude "*.msgpack" "*.h5" "*.ot" "*.onnx" "original/*"   # Llama: no duplicate weights
 done

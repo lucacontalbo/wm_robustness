@@ -14,8 +14,9 @@ Unigram 0, SynthID 4, DIP and Unbiased 5, SIR and SEMSTAMP 0 by choice): the phr
 
 Algorithm 1 (SCT): one greedy (temperature 0) query to the watermarked model (OPT-1.3B + our watermark), asking for
 a long random string of the two phrases "<context> <token>" and "<context> <substitute>" (the paper's prompt;
-with no context, the two words alone, App. D.5). SEMSTAMP is not a logits processor: its queries use its own
-generation (sentence-level rejection sampling, which samples), one at a time, and are much slower. Count both in the output, chi-square test (equal frequencies, 1 df),
+with no context, the two words alone, App. D.5). SEMSTAMP, EXPEdit and ITSEdit are not logits processors: their
+queries use their own generation (SEMSTAMP's sentence-level rejection sampling samples), one at a time, and are
+much slower (EXTERNAL.md 55). Count both in the output, chi-square test (equal frequencies, 1 df),
 p < 0.01 -> the more frequent is green; otherwise "same color", no substitution.
 
 Choices the paper leaves open (it used instruction-tuned models; OPT-1.3B is a base model):
@@ -43,14 +44,15 @@ name = sys.argv[1]
 H = CONTEXT[name]                  # previous tokens the watermark of a token depends on
 K, P_THRESHOLD = 5, 0.01           # paper defaults
 SCT_NEW_TOKENS, N_EXAMPLE_PHRASES = 150, 10
-BATCH = 1 if name == "SEMSTAMP" else 32   # texts scanned together (SEMSTAMP queries run one at a time anyway)
+OWN_GENERATION = name in ("SEMSTAMP", "EXPEdit", "ITSEdit")   # not a logits processor: queries one at a time
+BATCH = 1 if OWN_GENERATION else 32   # texts scanned together
 MLM = "distilroberta-base"
 
 wm = Watermark(name)
 tok, model = wm.tokenizer, wm.wm.config.generation_model
 mlm_tok = AutoTokenizer.from_pretrained(MLM)
 mlm = AutoModelForMaskedLM.from_pretrained(MLM).to(DEVICE).eval()
-processors = None if name == "SEMSTAMP" else LogitsProcessorList([wm.wm.logits_processor])
+processors = None if OWN_GENERATION else LogitsProcessorList([wm.wm.logits_processor])
 START, STEP_AFTER_SUCCESS = H, H + 1
 bias_cache = {}                    # SIR: bias per context sentence, within one query call (see above)
 if name == "SIR":
@@ -112,7 +114,7 @@ def sct(s, cand, out_ids):
 
 def query(prompts):
     """Greedy generation of the watermarked model (temperature 0), new token ids only."""
-    if name == "SEMSTAMP":                                   # its own generation, which samples
+    if OWN_GENERATION:                                       # its own generation (SEMSTAMP's samples)
         return [wm.ids(wm.generate(prompt, SEED + i)) for i, prompt in enumerate(prompts)]
     wm.reset_state()                                         # SynthID state, DIP/Unbiased context history
     bias_cache.clear()
@@ -123,27 +125,28 @@ def query(prompts):
     return out[:, enc.input_ids.shape[1]:].tolist()
 
 
-rows = todo("SCTS", name)
-with torch.no_grad():
-    for b in range(0, len(rows), BATCH):
-        states = [{"row": r, "ids": wm.ids(r["watermarked"]), "i": START, "calls": 0, "subs": 0}
-                  for r in rows[b:b + BATCH]]
-        while active := [s for s in states if s["i"] < len(s["ids"])]:
-            cands = candidates(active)
-            jobs = [(s, c) for s, cs in zip(active, cands) for c in cs]
-            outs = query([sct_prompt(s, c) for s, c in jobs]) if jobs else []
-            results = {}
-            for (s, c), out_ids in zip(jobs, outs):
-                results.setdefault(id(s), []).append((c, sct(s, c, out_ids)))
-                s["calls"] += 1
-            for s in active:
-                winner = next((c for c, r in results.get(id(s), []) if r == "GR"), None)   # first GR, in order
-                if winner is None:
-                    s["i"] += 1
-                else:
-                    s["ids"][s["i"]] = winner
-                    s["subs"] += 1
-                    s["i"] += STEP_AFTER_SUCCESS
-        for s in states:
-            save("SCTS", name, s["row"], tok.decode(s["ids"]), sct_calls=s["calls"], substitutions=s["subs"])
-        print(f"{b + len(states)}/{len(rows)} texts", flush=True)
+if __name__ == "__main__":       # informed/scts_retriever.py imports the functions above
+    rows = todo("SCTS", name)
+    with torch.no_grad():
+        for b in range(0, len(rows), BATCH):
+            states = [{"row": r, "ids": wm.ids(r["watermarked"]), "i": START, "calls": 0, "subs": 0}
+                      for r in rows[b:b + BATCH]]
+            while active := [s for s in states if s["i"] < len(s["ids"])]:
+                cands = candidates(active)
+                jobs = [(s, c) for s, cs in zip(active, cands) for c in cs]
+                outs = query([sct_prompt(s, c) for s, c in jobs]) if jobs else []
+                results = {}
+                for (s, c), out_ids in zip(jobs, outs):
+                    results.setdefault(id(s), []).append((c, sct(s, c, out_ids)))
+                    s["calls"] += 1
+                for s in active:
+                    winner = next((c for c, r in results.get(id(s), []) if r == "GR"), None)   # first GR, in order
+                    if winner is None:
+                        s["i"] += 1
+                    else:
+                        s["ids"][s["i"]] = winner
+                        s["subs"] += 1
+                        s["i"] += STEP_AFTER_SUCCESS
+            for s in states:
+                save("SCTS", name, s["row"], tok.decode(s["ids"]), sct_calls=s["calls"], substitutions=s["subs"])
+            print(f"{b + len(states)}/{len(rows)} texts", flush=True)

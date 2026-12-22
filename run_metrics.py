@@ -2,6 +2,7 @@
 
 python run_metrics.py KGW           our attack
 python run_metrics.py KGW SIRA      an external attack (folder out/external/SIRA)
+python run_metrics.py KGW pll       a retriever (folder out/retrievers/pll)
 
 Writes results/<name>.jsonl (one record per text) and summary/<name>.csv (one row per condition).
 """
@@ -14,12 +15,13 @@ from sentence_transformers import SentenceTransformer
 from tqdm import tqdm
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from common import EXTERNAL, OUT, PERPLEXITY_MODEL, SIMILARITY_MODEL, append_jsonl, read_jsonl
+from common import PERPLEXITY_MODEL, RETRIEVERS, SIMILARITY_MODEL, append_jsonl, attack_dir, read_jsonl
 
 name = sys.argv[1]
 attack = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] != "ours" else None
 ppl_model_name = sys.argv[3] if len(sys.argv) > 3 else PERPLEXITY_MODEL   # only for smoke tests
-base = EXTERNAL / attack if attack else OUT
+base = attack_dir(attack)
+external = attack is not None and attack not in RETRIEVERS and "+" not in attack   # no per-condition budgets
 device = "cuda" if torch.cuda.is_available() else "cpu"
 records = read_jsonl(base / "detected" / f"{name}.jsonl")
 
@@ -60,15 +62,15 @@ def mean(values, f=np.mean):
 
 
 rows = []
-# our attack: one row per (setting, budget); an external attack: one row, whose budget (computed per text from the
-# edit distance in run_detect.py) is the mean over the texts
-key = (lambda r: (r["setting"], r["budget"])) if attack is None else (lambda r: (r["setting"], None))
+# our attack and the retrievers: one row per (setting, budget); an external attack: one row, whose budget (computed
+# per text from the edit distance in run_detect.py) is the mean over the texts
+key = (lambda r: (r["setting"], None)) if external else (lambda r: (r["setting"], r["budget"]))
 for setting, budget in dict.fromkeys(map(key, records)):
     group = [r for r in records if key(r) == (setting, budget)]
     hit = [r for r in group if r["detected_before"]]
     rows.append({
         "watermarker": name, "setting": setting,
-        "budget": budget if attack is None else mean([r["budget"] for r in group]), "n": len(group),
+        "budget": mean([r["budget"] for r in group]) if external else budget, "n": len(group),
         "detected_before": mean([r["detected_before"] for r in group]),
         "asr": mean([not r["detected_after"] for r in hit]),
         "asr_scored_only": mean([not r["detected_after"] for r in hit if not r["unscored_after"]]),

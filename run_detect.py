@@ -2,6 +2,7 @@
 
 python run_detect.py KGW            our attack:          out/attacked/KGW.jsonl
 python run_detect.py KGW SIRA       an external attack:  out/external/SIRA/attacked/KGW.jsonl
+python run_detect.py KGW pll        a retriever:         out/retrievers/pll/attacked/KGW.jsonl
 
 External attacks write only the attacked text; the edit distance is computed here, in generator tokens
 (Levenshtein: insertions, deletions and substitutions, as in our attack), and their budget from it, in reverse of our
@@ -13,12 +14,12 @@ import sys
 from tqdm import tqdm
 
 from attack import edit_distance
-from common import EXTERNAL, OUT, append_jsonl, read_jsonl
+from common import OUT, append_jsonl, attack_dir, read_jsonl
 from watermarks import load_tokenizer, score_all
 
 name = sys.argv[1]
 attack = sys.argv[2] if len(sys.argv) > 2 else None
-base = EXTERNAL / attack if attack else OUT
+base = attack_dir(attack)
 path = base / "detected" / f"{name}.jsonl"
 before_path = OUT / "detected" / f"{name}_before.json"
 threshold = json.loads((OUT / "thresholds" / f"{name}.json").read_text())["threshold"]

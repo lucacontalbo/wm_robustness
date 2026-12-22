@@ -53,6 +53,69 @@ Each token gets an **evidence** value from the watermark itself (there is no thr
 
 Tokens the detector does not score get a **neutral** value: what an unwatermarked token would score on average.
 
+### Retrieval without the watermark (retrievers)
+The same attack (settings, budgets, LLaDA, metrics), with the tokens ranked by a retriever from the literature instead
+of the watermark evidence: `python run_attack.py KGW <retriever>`, outputs in `out/retrievers/<retriever>/`
+(`attacked/`, `detected/`, `results/`, `summary/`). Code and formulas: `retrievers.py`.
+
+| Retriever | Source | Score of a token (edited highest first) | Model |
+|---|---|---|---|
+| `random` | baseline | none: seeded random order | - |
+| `self-information` | SIRA, BIRA | -log p(x_t \| x_<t), text alone | Llama-3.1-8B-Instruct |
+| `pll` | TSAPA (Eqs. 8, 12) | -log P(t_i \| text with t_i masked), each token masked in turn | RoBERTa-large |
+| `entropy-roberta` | Shi et al. 2024 | entropy of the prediction for a masked word, after the prompt | RoBERTa-large |
+| `entropy-llama` | Shi et al. 2024 | entropy of the next-token prediction before a word, after the prompt | Llama-3.1-8B-Instruct |
+| `pos` | Topic-Based Watermarks | 1 for nouns, verbs, adjectives, adverbs (NLTK), else 0 | - |
+
+- Only the ranking changes: no watermark context, no budget other than ours (SIRA's 30th percentile, TSAPA's top 8
+  and Shi et al.'s 20% are replaced by our budgets).
+- Scores are computed on each model's tokens or words, and a generator token takes the highest score among those
+  that overlap it. Tokens without a score (filtered out, or the first token for self-information) come last, in
+  random order, so every budget can be reached.
+- Differences from the authors' code: TSAPA's code runs BERT without masking, which is not the PLL of its paper; we
+  use the paper's. Shi et al.'s code scores T5's loss on the actual word, which is not the entropy of the paper; we use
+  the entropy, with their word filters (no stop words, punctuation, numbers, quotes, proper nouns, first or last
+  word), with RoBERTa (masked text) or Llama (prefix) instead of T5, both options given in their Sec. 4.3.
+- `share_edits_on_watermarked` still uses the watermark evidence, so it tells how many edits hit watermarked tokens.
+
+**Informed retrievers** (`informed/`) learn the watermark from its outputs, without its key: from our watermarked
+training texts (prompts disjoint from the test ones; 30,000 or as below, SEMSTAMP at most 10,000) or from queries
+to the watermarked model. They run first, in their own environment, and write one score per generator token to
+`out/retrievers/<name>/scores/<NAME>.jsonl` (`slurm/external.sbatch scores <name>`); `run_attack.py` then ranks by
+these scores as above, and only the texts scored so far are attacked.
+
+| Retriever | Source | Score of a token (edited highest first) | Learns from |
+|---|---|---|---|
+| `scts` | SCTS (Wu & Chandrasekaran 2024) | 1 if its self color test finds the token green and its substitute red, else 0; every position, k = 1, the watermarker's h | queries to the watermarked model |
+| `mip` | MIP (Zhang et al. 2024), AS2 | in their stolen green list (1, else 0), then by their token weight | 5,000 watermarked + 5,000 unwatermarked OPT texts |
+| `ws` | Watermark Stealing (B0, D0) | their score s* of the token after its h previous ones, with their main scheme, selfhash (scrubbing config), and the watermarker's h | 30,000 watermarked + WS-B0's Llama base texts |
+| `conditional-frequency` | Sadasivan et al. 2023 | count(h previous tokens, token) / count(h previous tokens), watermarked texts only, same h as `ws` | WS's counts |
+| `b4` | B4's proxy (Huang et al. 2025) | log P_proxy - log P_gemma-2-2b-it (what distillation on watermarked texts raised) | B4's distilled proxy |
+
+Code, formulas and every change from the authors' code are in the docstrings of `informed/*_retriever.py`; the
+decisions are in EXTERNAL.md (53-56); the changes from each
+original method are summarized in INFORMED.md. Methods that need the context length h (SCTS, WS, conditional frequency) get
+the watermarker's, as their papers assume it known (h = 0 for SIR, SEMSTAMP, EXPEdit and ITSEdit, whose bias has no
+fixed token context: expect little signal there; and with B0's Llama base texts, WS's ratios there mostly reflect
+OPT-vs-Llama word choice).
+
+### Token choosers
+To compare token choices, the retriever is fixed (`<retriever>+<chooser>`) and only substitution is run, with the same
+positions and budgets. LLaDA is the substitution rows of `out/retrievers/<retriever>/`. The others choose each
+token's substitute once, on the original text, for every retriever and budget; a token without substitute stays, so
+fewer tokens may change than the budget says (`edit_distance` has the real number; a typo usually adds tokens).
+
+| Chooser | Substitute of a token |
+|---|---|
+| `random` | a uniformly random OPT token |
+| `synonym` | its word's first WordNet synonym |
+| `typo` | its word with two consecutive characters swapped |
+| `mip-greedy` | the nearest of its 10 GloVe neighbours that is not in MIP's stolen green list |
+| `mip-gumbel` | among the same red neighbours, those with the lowest OPT-1.3B loss together (Gumbel-softmax) |
+| `scts` | distilroberta's first substitute, if the color test says original green, substitute red (k = 1) |
+| `b4` | the top next token of B4's rule (Eq. 2), from the left context |
+| `ws` | the token with the lowest watermarked / base frequency ratio in WS's counts (selfhash mix, not floored at 0) |
+
 ### Clustering: scattered edits
 Tokens are picked one at a time: always the one with the most evidence, ties at random with a fixed seed. After
 each edit, the tokens whose watermark it broke (the edit falls in their context) are set to neutral, so tokens

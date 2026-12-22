@@ -61,6 +61,18 @@ def apply_edits(ids, edits):
     return out
 
 
+def vocabulary_map(tok, gen_tok):
+    """For each token of tok, the generator token with the same string (-1 if there is none)."""
+    special = set(tok.all_special_ids)
+    strings = [tok.decode([i], clean_up_tokenization_spaces=False) for i in range(len(tok))]
+    mapping = torch.full((len(strings),), -1, dtype=torch.long)
+    for i, ids in enumerate(gen_tok(strings, add_special_tokens=False)["input_ids"]):
+        # "�" marks an incomplete character
+        if len(ids) == 1 and i not in special and "�" not in strings[i]:
+            mapping[i] = ids[0]
+    return mapping.to(DEVICE)
+
+
 class TokenChooser:
     """Masked diffusion model that fills every mask with exactly one generator token."""
 
@@ -77,17 +89,10 @@ class TokenChooser:
         self.to_gen = self._map_vocabulary()
 
     def _map_vocabulary(self):
-        """For each chooser token, the generator token with the same string (-1 if there is none)."""
-        special = set(self.tok.all_special_ids)
-        strings = [self.tok.decode([i], clean_up_tokenization_spaces=False) for i in range(len(self.tok))]
-        mapping = torch.full((len(strings),), -1, dtype=torch.long)
-        for i, ids in enumerate(self.gen_tok(strings, add_special_tokens=False)["input_ids"]):
-            # "�" marks an incomplete character
-            if len(ids) == 1 and i not in special and "�" not in strings[i]:
-                mapping[i] = ids[0]
+        mapping = vocabulary_map(self.tok, self.gen_tok)
         if self.mask_id < len(mapping):
             mapping[self.mask_id] = -1
-        return mapping.to(DEVICE)
+        return mapping
 
     @torch.no_grad()
     def fill(self, prompt, tokens):
