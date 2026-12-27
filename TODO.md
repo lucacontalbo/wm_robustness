@@ -94,12 +94,14 @@ Expected over 24 h, never timed (resubmit until done):
 ## Local GPU: blind retrievers on all nine (EXTERNAL.md 57)
 1. Setup, once (project folder with the current code; README's `wm` env; `huggingface-cli login` for Llama, Mistral):
    `conda create -n wm python=3.11 -y && conda activate wm && pip install -r requirements.txt && ./setup.sh`
-2. From Leonardo (`LEO=<user>@login.leonardo.cineca.it:<project path>`):
-   `mkdir -p out logs && rsync -av "$LEO"/out/{watermarked,thresholds,detected} out/`
+2. From Leonardo, through its datamover (no shell; only absolute paths, `$WORK` etc. undefined; 2FA SSH certificate,
+   as for login, e.g. `step ssh login '<email>' --provisioner cineca-hpc`):
+   `LEO=<user>@data.leonardo.cineca.it:<absolute project path>`
+   `mkdir -p out logs && rsync -PravzHS "$LEO"/out/{watermarked,thresholds,detected} out/`
 3. Run (in tmux; one job at a time; each resumes if rerun):
    ```
    for R in random self-information pll entropy-roberta entropy-llama pos; do for i in 0 1 2 3 4 5 6 7 8; do
      SLURM_SUBMIT_DIR=$PWD SLURM_ARRAY_TASK_ID=$i bash slurm/job.sbatch $R > logs/${R}_$i.out 2>&1
    done; done
    ```
-4. Back to Leonardo: `rsync -av out/retrievers/ "$LEO"/out/retrievers/`
+4. Back to Leonardo: `rsync -PravzHS out/retrievers/ "$LEO"/out/retrievers/`
